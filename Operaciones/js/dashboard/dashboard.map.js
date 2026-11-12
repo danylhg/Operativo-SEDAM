@@ -22,7 +22,7 @@ import {
   deleteGeoMsg,
   setGeoMsgVisibility,
   setPoiMotion
-} from "./dashboard.tactical.js?v=20260923-geo-msg-edit-modal";
+} from "./dashboard.tactical.js?v=20261103-sedam-simbolos";
 import { addAreaVertex, updateAreaPreview } from "./dashboard.area.js";
 import { cartesianToLatLng, autoSaveTacticalData } from "./dashboard.persistence.js";
 import { configureGoogleLikeCamera } from "../map.camera.js?v=20260723-map-data-safe-zoom";
@@ -1164,6 +1164,17 @@ function handleEntitySelection(clickPosition) {
     return;
   }
 
+    // Unidades, waypoints y blancos de la red SEDAM: su propio cuadro, como en SEDAM Móvil.
+    if (pickedEntity && dashboardState.openSedamPopup?.(pickedEntity)) {
+      deselectRemoteRoute();
+      dashboardState.selectedEntity = null;
+      updateSelectionInfo(null);
+      if (dom.entityPopup) dom.entityPopup.style.display = "none";
+      if (dom.vehicleQuickMenu) dom.vehicleQuickMenu.style.display = "none";
+      dom.personInfoPopup?.classList.add("hidden");
+      return;
+    }
+
     if (pickedEntity) {
       // Los anillos de alerta son sólo un indicador visual; no son objetos
       // tácticos editables ni deben abrir el cuadro de eliminación.
@@ -1437,6 +1448,7 @@ function bindCesiumPointerEvents(handler) {
   if (!viewer) return;
 
   handler.setInputAction((click) => {
+    dashboardState.closeSedamPopup?.();
     const cartesian = getMapClickPosition(click.position);
 
     if (!cartesian) {

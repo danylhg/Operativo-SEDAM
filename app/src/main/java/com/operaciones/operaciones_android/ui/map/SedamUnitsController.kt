@@ -86,7 +86,10 @@ class SedamUnitsController(
         val meta = JSONObject()
             .put("sidc", unit.sidc ?: entry?.sidc ?: DEFAULT_SIDC)
             .put("velocidad", unit.speed ?: 0.0)
-            .apply { unit.courseDeg?.takeIf { unit.speed != null && unit.speed > 0.5 }?.let { put("rumbo_grados", it) } }
+            // Los blancos llevan siempre su rumbo (como en SEDAM); las unidades solo si se mueven.
+            .apply { unit.courseDeg?.takeIf { unit.id.startsWith("T") || (unit.speed != null && unit.speed > 0.5) }?.let { put("rumbo_grados", it) } }
+            // Curso tal cual llega, para el cuadro de la unidad (SEDAM lo muestra aunque esté detenida).
+            .apply { unit.courseDeg?.let { put("curso", it) } }
         cesiumWebController.evaluate(
             "if(typeof updateSedamUnit === 'function') updateSedamUnit('${js(unit.id)}', ${unit.lat}, ${unit.lon}, '${js(label)}', $meta)"
         )

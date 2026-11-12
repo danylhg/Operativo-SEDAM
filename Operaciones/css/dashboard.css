@@ -8381,3 +8381,102 @@ button.sedamRow:hover, button.sedamMsg:hover { background: var(--dash-surface-so
 
 
 .sedamPanel.offline .sedamPanelDot { background: #94a3b8; box-shadow: none; }
+
+/* Cuadro al hacer clic en una unidad, waypoint o blanco SEDAM: mismo contenido que el popup de
+   SEDAM Móvil, con la paleta de los cuadros del dashboard (#entityPopup / .personInfoPopup). */
+.sedamPopup {
+  display: none;
+  position: fixed;
+  z-index: 1200;
+  border: 1px solid rgba(148, 190, 211, 0.42);
+  border-radius: 10px;
+  background: linear-gradient(180deg, rgba(35, 61, 76, 0.90), rgba(22, 44, 58, 0.92));
+  color: #f4fbff;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+  max-width: 260px;
+}
+.sedamPopupContent { margin: 10px 12px; min-width: 190px; }
+.sedamPopupClose {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  border: none;
+  background: transparent;
+  color: rgba(244, 251, 255, 0.78);
+  font: 800 17px/24px system-ui, sans-serif;
+  text-align: center;
+  padding: 0;
+  cursor: pointer;
+}
+.sedamPopupClose:hover { color: #ffffff; }
+.sedamPopupTip {
+  position: absolute;
+  left: 50%;
+  bottom: -8px;
+  width: 14px;
+  height: 14px;
+  background: rgb(22, 44, 58);
+  border-right: 1px solid rgba(148, 190, 211, 0.42);
+  border-bottom: 1px solid rgba(148, 190, 211, 0.42);
+  transform: translateX(-50%) rotate(45deg);
+}
+.sedamPopup.below .sedamPopupTip { display: none; }
+.sedamPopupHeader {
+  font-size: 13px;
+  font-weight: 900;
+  color: #f4fbff;
+  margin-bottom: 8px;
+  padding-bottom: 7px;
+  padding-right: 22px;
+  border-bottom: 1px solid rgba(148, 190, 211, 0.30);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.sedamPopupBadge { font-size: 10px; font-weight: 800; letter-spacing: .03em; padding: 2px 6px; border-radius: 4px; }
+.sedamPopupBadge.type { color: #fde68a; background: rgba(146, 64, 14, .4); }
+.sedamPopupBadge.tx { color: #bbf7d0; background: rgba(21, 128, 61, .4); }
+.sedamPopupGrid { display: grid; grid-template-columns: 1fr 1fr; row-gap: 4px; }
+.sedamPopupGrid .k { color: #d5e7f0; font-weight: 600; }
+.sedamPopupNum {
+  color: #d9effd;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+.sedamPopupFooter {
+  margin-top: 8px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(148, 190, 211, 0.30);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font: 10px ui-monospace, monospace;
+  color: #b9d8e8;
+}
+.sedamPopupState { margin-top: 8px; color: #d5e7f0; font-size: 11px; }
+.sedamPopupState span { font-weight: 800; }
+.sedamPopupState .on { color: #41e1b2; }
+.sedamPopupState .off { color: #fca5a5; }
+.sedamPopupActions { display: grid; grid-template-columns: 1fr 1fr; gap: 7px; margin-top: 10px; }
+.sedamPopupActions button {
+  min-height: 32px;
+  border-radius: 7px;
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+}
+.sedamPopupActions button:only-child { grid-column: 1 / -1; }
+.sedamPopupActions .center { color: #bfefff; background: rgba(14, 116, 144, .28); border: 1px solid rgba(56, 189, 248, .6); }
+.sedamPopupActions .center:hover { background: rgba(14, 116, 144, .45); }
+.sedamPopupActions .follow { color: #c8f7dc; background: rgba(21, 128, 61, .28); border: 1px solid rgba(74, 222, 128, .55); }
+.sedamPopupActions .follow:hover { background: rgba(21, 128, 61, .45); }
+.sedamPopupActions .unfollow { color: #ffd6d6; background: rgba(127, 29, 29, .34); border: 1px solid rgba(248, 113, 113, .55); }
+.sedamPopupActions .unfollow:hover { background: rgba(153, 27, 27, .44); }

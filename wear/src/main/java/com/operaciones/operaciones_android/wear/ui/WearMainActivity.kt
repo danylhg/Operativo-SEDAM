@@ -75,12 +75,12 @@ import com.operaciones.operaciones_android.wear.device.WearDeviceInfo
 import com.operaciones.operaciones_android.wear.emergency.WearEmergencyService
 import com.operaciones.operaciones_android.wear.health.HeartRateMonitor
 import com.operaciones.operaciones_android.wear.network.WearApiClient
+import com.operaciones.operaciones_android.wear.network.WearOfflineNetwork
 import com.operaciones.operaciones_android.wear.network.WearSocketManager
 import com.operaciones.operaciones_android.wear.R
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
-import java.net.URL
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDateTime
@@ -99,6 +99,7 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
     companion object {
         private const val REQUEST_RUNTIME_PERMISSIONS = 7001
         private const val REQUEST_AUDIO_PERMISSION = 7002
+        private const val OFFLINE_POLL_MS = 10_000L
         private const val MIN_VITAL_UPLOAD_MS = 15_000L
         private const val CHAT_NOTIFICATION_CHANNEL = "sedam_wear_chat"
         private const val URGENT_NOTIFICATION_CHANNEL = "sedam_wear_emergency"
@@ -163,6 +164,13 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
     private var activeOperationMap: OperationMapView? = null
     private val mapSyncHandler = Handler(Looper.getMainLooper())
     private var drawingSyncRunnable: Runnable? = null
+    private var chatPollSeeded = false
+    private val offlinePollRunnable = object : Runnable {
+        override fun run() {
+            pollWithoutSocket()
+            mapSyncHandler.postDelayed(this, OFFLINE_POLL_MS)
+        }
+    }
     private var militarySymbolRenderer: MilitarySymbolRenderer? = null
     private var selectedChatChannel = ChatChannel.TODOS
     private var chatConversationOpen = false
@@ -790,8 +798,9 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
         }
     }
 
-    private fun refreshOperationTracking(map: OperationMapView, operationId: Int, token: String) {
-        listOf(
+    private fun refreshOperationTracking(map: OperationMapView, operationId: Int, token: String, includePersonal: Boolean = false) {
+        listOfNotNull(
+            ("personal" to "tracking_personal").takeIf { includePersonal },
             "vehiculos" to "tracking_vehiculo",
             "equipos" to "tracking_equipo",
             "dispositivos" to "tracking_dispositivo"
@@ -1797,6 +1806,8 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
             }
         }
         startWearSocketIfPossible()
+        mapSyncHandler.removeCallbacks(offlinePollRunnable)
+        mapSyncHandler.post(offlinePollRunnable)
         startLocationUpdates()
         startMotionSensors()
         startHeartRateIfPossible()
@@ -1805,6 +1816,8 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
 
     private fun stopWearRuntime() {
         WearIncomingCallActivity.actionHandler = null
+        mapSyncHandler.removeCallbacks(offlinePollRunnable)
+        chatPollSeeded = false
         wearSocketManager?.disconnect()
         wearSocketManager = null
         heartRateMonitor?.stop()
@@ -1833,34 +1846,7 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
             onConnected = { runOnUiThread { setStatus("socket reloj conectado") } },
             onDisconnected = { runOnUiThread { setStatus("socket reloj desconectado") } },
             onConnectionError = { runOnUiThread { setStatus("socket reloj error") } },
-            onChatMessage = { data -> runOnUiThread {
-                val message = WearChatMessage.fromJson(data)
-                if (message.id <= 0 || cachedChatMessages.none { it.id == message.id }) {
-                    cachedChatMessages.add(message)
-                }
-                val currentUser = WearSession.user(this)
-                val mine = message.autor.equals(currentUser?.nombreCompleto, ignoreCase = true) ||
-                    message.autor.equals(currentUser?.username, ignoreCase = true)
-                if (!mine && !isOperationalAlert(message)) {
-                    showChatNotification(message)
-                    val messageChannel = channelForMessage(message)
-                    if (activePanel != Panel.MENSAJES || !chatConversationOpen ||
-                        selectedChatChannel != messageChannel
-                    ) {
-                        unreadMessagesByChannel[messageChannel] =
-                            unreadMessagesByChannel.getValue(messageChannel) + 1
-                        unreadMessageCount = unreadMessagesByChannel.values.sum()
-                        saveUnreadMessages()
-                        updateMessagesBadge()
-                        if (activePanel == Panel.MENSAJES && !chatConversationOpen) renderActivePanel()
-                    }
-                }
-                if (activePanel == Panel.MENSAJES && chatConversationOpen) {
-                    refreshChat(showLoading = false)
-                } else if (activePanel == Panel.MENSAJES) {
-                    renderActivePanel()
-                }
-            } },
+            onChatMessage = { data -> runOnUiThread { handleIncomingChatMessage(WearChatMessage.fromJson(data)) } },
             onMapEvent = { event, data -> runOnUiThread {
                 val webMap = mapWebView
                 if (webMap != null) {
@@ -1903,6 +1889,67 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
                 }
             } }
         ).also { it.connect() }
+    }
+
+    private fun handleIncomingChatMessage(message: WearChatMessage) {
+        if (message.id <= 0 || cachedChatMessages.none { it.id == message.id }) {
+            cachedChatMessages.add(message)
+        }
+        val currentUser = WearSession.user(this)
+        val mine = message.autor.equals(currentUser?.nombreCompleto, ignoreCase = true) ||
+            message.autor.equals(currentUser?.username, ignoreCase = true)
+        if (!mine && !isOperationalAlert(message)) {
+            showChatNotification(message)
+            val messageChannel = channelForMessage(message)
+            if (activePanel != Panel.MENSAJES || !chatConversationOpen ||
+                selectedChatChannel != messageChannel
+            ) {
+                unreadMessagesByChannel[messageChannel] =
+                    unreadMessagesByChannel.getValue(messageChannel) + 1
+                unreadMessageCount = unreadMessagesByChannel.values.sum()
+                saveUnreadMessages()
+                updateMessagesBadge()
+                if (activePanel == Panel.MENSAJES && !chatConversationOpen) renderActivePanel()
+            }
+        }
+        if (activePanel == Panel.MENSAJES && chatConversationOpen) {
+            refreshChat(showLoading = false)
+        } else if (activePanel == Panel.MENSAJES) {
+            renderActivePanel()
+        }
+    }
+
+    /**
+     * El socket necesita una red hasta la API. Sin ella, los mensajes y el mapa se actualizan
+     * consultando periódicamente, y esas consultas sí pueden pasar por el teléfono.
+     */
+    private fun pollWithoutSocket() {
+        val socketConnected = wearSocketManager?.isConnected() == true
+        if (socketConnected && chatPollSeeded) return
+        val operation = WearSession.operation(this) ?: return
+        val token = WearSession.token(this)
+        if (token.isBlank()) return
+        api.getMessages(
+            operationId = operation.id,
+            token = token,
+            onSuccess = { messages -> runOnUiThread {
+                val known = cachedChatMessages.map { it.id }.toSet()
+                val newMessages = messages.filter { it.id > 0 && it.id !in known }
+                // La primera consulta trae el historial: se guarda sin avisar de cada mensaje.
+                if (chatPollSeeded) {
+                    newMessages.forEach(::handleIncomingChatMessage)
+                } else {
+                    cachedChatMessages.addAll(newMessages)
+                    chatPollSeeded = true
+                }
+            } },
+            onError = { }
+        )
+        if (socketConnected) return
+        activeOperationMap?.let { map ->
+            refreshActiveOperationMap(map)
+            refreshOperationTracking(map, operation.id, token, includePersonal = true)
+        }
     }
 
     private fun realtimeCesiumMapScript(event: String, data: JSONObject): String {
@@ -2444,6 +2491,8 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val imageryTiles = mutableMapOf<Pair<Int, Int>, Bitmap>()
         private val labelTiles = mutableMapOf<Pair<Int, Int>, Bitmap>()
+        @Volatile
+        private var tileLoadGeneration = 0
         private val buildingBitmap: Bitmap? by lazy {
             runCatching {
                 context.assets.open("estructuras/casa.png").use(BitmapFactory::decodeStream)
@@ -2597,6 +2646,9 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
                 operationLon = zone.optDouble("centroide_lon", operationLon ?: 0.0)
             }
             loadTiles()
+            val zoneLat = operationLat
+            val zoneLon = operationLon
+            if (zoneLat != null && zoneLon != null) WearOfflineNetwork.prefetchTiles(zoneLat, zoneLon)
             invalidate()
         }
 
@@ -2634,34 +2686,27 @@ class WearMainActivity : Activity(), SensorEventListener, MessageClient.OnMessag
             val tileZoom = kotlin.math.floor(zoom).toInt()
             val centerX = lonToPixel(lon, tileZoom.toFloat()).toInt() / 256
             val centerY = latToPixel(lat, tileZoom.toFloat()).toInt() / 256
+            // Sin conexión cada tesela tarda; una carga nueva sustituye a la anterior para no acumular hilos.
+            val generation = ++tileLoadGeneration
             Thread {
                 for (x in centerX - 1..centerX + 1) for (y in centerY - 1..centerY + 1) {
-                    if (!imageryTiles.containsKey(x to y)) runCatching {
-                        URL(com.operaciones.operaciones_android.wear.config.WearApiConfig.absoluteUrl("tiles/satellite/$tileZoom/$x/$y.png")).openConnection().apply {
-                            connectTimeout = 5000
-                            readTimeout = 5000
-                            setRequestProperty("User-Agent", "SEDAM-Wear/1.0")
-                        }.getInputStream().use(BitmapFactory::decodeStream)
-                    }.getOrNull()?.let { bitmap ->
-                        if (tileZoom == kotlin.math.floor(zoom).toInt()) {
-                            imageryTiles[x to y] = bitmap
-                            postInvalidate()
-                        }
-                    }
-                    if (!labelTiles.containsKey(x to y)) runCatching {
-                        URL(com.operaciones.operaciones_android.wear.config.WearApiConfig.absoluteUrl("tiles/reference/$tileZoom/$x/$y.png")).openConnection().apply {
-                            connectTimeout = 5000
-                            readTimeout = 5000
-                            setRequestProperty("User-Agent", "SEDAM-Wear/1.0")
-                        }.getInputStream().use(BitmapFactory::decodeStream)
-                    }.getOrNull()?.let { bitmap ->
-                        if (tileZoom == kotlin.math.floor(zoom).toInt()) {
-                            labelTiles[x to y] = bitmap
-                            postInvalidate()
-                        }
-                    }
+                    if (generation != tileLoadGeneration) return@Thread
+                    loadTile("satellite", imageryTiles, tileZoom, x, y)
+                    loadTile("reference", labelTiles, tileZoom, x, y)
                 }
             }.start()
+        }
+
+        private fun loadTile(layer: String, tiles: MutableMap<Pair<Int, Int>, Bitmap>, tileZoom: Int, x: Int, y: Int) {
+            if (tiles.containsKey(x to y)) return
+            val bitmap = runCatching {
+                WearOfflineNetwork.fetchTile(layer, tileZoom, x, y)
+                    ?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+            }.getOrNull() ?: return
+            if (tileZoom == kotlin.math.floor(zoom).toInt()) {
+                tiles[x to y] = bitmap
+                postInvalidate()
+            }
         }
 
         override fun onTouchEvent(event: MotionEvent): Boolean {

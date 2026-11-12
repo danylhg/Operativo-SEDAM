@@ -298,7 +298,7 @@ class MapActionController(
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
                 <script src="milsymbol.min.js"></script><style>html,body,#symbol{width:100%;height:100%;margin:0;background:transparent;overflow:hidden}#symbol{display:flex;align-items:center;justify-content:center}svg{max-width:58px;max-height:58px}</style>
                 </head><body><div id="symbol"></div><script>
-                function render(sidc){var e=document.getElementById('symbol');try{var colors={F:'#F7FAFF',H:'#FF3347',N:'#00F53D',U:'#FFF000'};var waypoint=sidc.charAt(0)==='G';var options=waypoint?{size:46,monoColor:colors[sidc.charAt(1)]||'#FFF000',fill:false}:{size:46,colorMode:'Light',fill:true};var s=new ms.Symbol(sidc,options);e.innerHTML=s.asSVG()||'';}catch(x){e.innerHTML='';}}
+                function render(sidc){var e=document.getElementById('symbol');try{var colors={F:'#3b82f6',H:'#ef4444',N:'#22c55e',U:'#eab308'};var waypoint=sidc.charAt(0)==='G';var options=waypoint?{size:46,monoColor:colors[sidc.charAt(1)]||'#eab308'}:{size:46,colorMode:'Light',fill:true};var s=new ms.Symbol(sidc,options);e.innerHTML=s.asSVG()||'';}catch(x){e.innerHTML='';}}
                 </script></body></html>
                 """.trimIndent(),
                 "text/html",
@@ -527,7 +527,7 @@ class MapActionController(
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
                 <script src="milsymbol.min.js"></script><style>html,body,#symbol{width:100%;height:100%;margin:0;background:transparent;overflow:hidden}#symbol{display:flex;align-items:center;justify-content:center}svg{max-width:58px;max-height:58px}</style>
                 </head><body><div id="symbol"></div><script>
-                function render(sidc){var e=document.getElementById('symbol');try{var colors={F:'#F7FAFF',H:'#FF3347',N:'#00F53D',U:'#FFF000'};var waypoint=sidc.charAt(0)==='G';var options=waypoint?{size:46,monoColor:colors[sidc.charAt(1)]||'#FFF000',fill:false}:{size:46,colorMode:'Light',fill:true};var s=new ms.Symbol(sidc,options);e.innerHTML=s.asSVG()||'';}catch(x){e.innerHTML='';}}
+                function render(sidc){var e=document.getElementById('symbol');try{var colors={F:'#3b82f6',H:'#ef4444',N:'#22c55e',U:'#eab308'};var waypoint=sidc.charAt(0)==='G';var options=waypoint?{size:46,monoColor:colors[sidc.charAt(1)]||'#eab308'}:{size:46,colorMode:'Light',fill:true};var s=new ms.Symbol(sidc,options);e.innerHTML=s.asSVG()||'';}catch(x){e.innerHTML='';}}
                 </script></body></html>
                 """.trimIndent(),
                 "text/html",

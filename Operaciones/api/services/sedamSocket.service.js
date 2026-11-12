@@ -12,7 +12,8 @@ import { io as connectSocketIO } from "socket.io-client";
  *
  * Por este socket llega lo mismo que ve un celular de la sesión: lo que reenvía el Bridge SEDAM
  * y lo que los demás dispositivos transmiten directo. Para enviar (waypoints y blancos públicos del
- * dashboard) se usa send(), que cifra igual que los celulares; esta API no transmite su posición.
+ * dashboard y mensajes MSGTXT) se usa send(), que cifra igual que los celulares; esta API no
+ * transmite su posición.
  * Ojo: el servidor anuncia la conexión como SESSION_IN de la serie usada, y rechaza ("Id repetido")
  * a quien llegue después con la misma serie: usar una serie propia, no la de un celular.
  */
@@ -50,7 +51,7 @@ function buildAgent(caFile, insecure, log) {
   }
 }
 
-export function connectSedamSocket({ url, serial, caFile, insecure = false, onText, onStatus, log = console }) {
+export function connectSedamSocket({ url, serial, caFile, insecure = false, onText, onStatus, onIdentity = () => {}, onHistory = () => {}, log = console }) {
   let aesKey = null;
   let workSession = "";
   let myId = null;
@@ -140,10 +141,18 @@ export function connectSedamSocket({ url, serial, caFile, insecure = false, onTe
       // Primer mensaje: los datos de la serie ({ id, work_session, ... }).
       if (text.startsWith("{")) {
         const info = JSON.parse(text);
+        // Respuesta a MSGTXT_HISTORY: [{ from, to, text, ts }] del general y de nuestros privados.
+        if (info.type === "MSGTXT_HISTORY") {
+          onHistory(Array.isArray(info.messages) ? info.messages : []);
+          return;
+        }
         if (info.work_session) {
           workSession = String(info.work_session).trim();
           myId = info.id == null ? null : String(info.id);
           log.log(`[SOCKET SEDAM] En línea como id ${info.id} (sesión ${workSession})`);
+          onIdentity({ id: myId, session: workSession });
+          // Como SEDAM Móvil al iniciar sesión: se pide el chat guardado en el servidor.
+          socket.emit("MSGTXT_HISTORY");
         }
         return;
       }

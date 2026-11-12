@@ -20,7 +20,6 @@ class MainJsBridge(
 
     @JavascriptInterface
     fun getCurrentUserLabel(): String = activity.getMapDataCurrentUserLabel()
-
     @JavascriptInterface
     fun onMapTapped(lat: Double, lon: Double): Boolean {
         // El menú de creación de Waypoints/Blancos solo se muestra al mantener presionado (Long Press)

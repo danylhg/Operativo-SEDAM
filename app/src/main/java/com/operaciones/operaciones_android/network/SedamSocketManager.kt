@@ -65,13 +65,14 @@ class SedamSocketManager(
     fun connect() {
         if (socket != null) return
         // El servidor usa un certificado de la CA local (mkcert) que Android no conoce:
-        // se confía solo en esa CA (res/raw/sedam_ca.pem) y solo para la dirección SEDAM configurada.
-        val ca = context.resources.openRawResource(R.raw.sedam_ca).use {
-            CertificateFactory.getInstance("X.509").generateCertificate(it)
+        // se confía solo en esas CA (res/raw/sedam_ca.pem) y solo para la dirección SEDAM configurada.
+        // El archivo puede traer varios certificados (un servidor SEDAM por red: LAN, Ku…).
+        val cas = context.resources.openRawResource(R.raw.sedam_ca).use {
+            CertificateFactory.getInstance("X.509").generateCertificates(it)
         }
         val keyStore = KeyStore.getInstance(KeyStore.getDefaultType()).apply {
             load(null, null)
-            setCertificateEntry("sedam_ca", ca)
+            cas.forEachIndexed { i, cert -> setCertificateEntry("sedam_ca_$i", cert) }
         }
         val trustManager = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
             .apply { init(keyStore) }.trustManagers.filterIsInstance<X509TrustManager>().first()
@@ -201,8 +202,8 @@ class SedamSocketManager(
                 if (id.isNotEmpty()) emitUnit("R$id", lat, lon, fields.getOrNull(4).toCoord(), fields.getOrNull(5).toCoord(), null, "Radio $id")
             }
             "TRACKPOS" -> {
-                val unit = fields.getOrNull(1)?.trim().orEmpty()
-                val num = fields.getOrNull(2)?.trim().orEmpty()
+                val unit = fields.getOrNull(1).toObjectPart()
+                val num = fields.getOrNull(2).toObjectPart()
                 if (unit.isEmpty() || num.isEmpty() || unit == myId) return
                 val key = "T$unit-$num"
                 val lat = fields.getOrNull(5).toCoord() ?: 0.0
@@ -215,9 +216,9 @@ class SedamSocketManager(
                 )
             }
             "WAYPOINTPOS" -> {
-                // Igual que la app y la web de SEDAM: primero el id del waypoint y después el del dueño.
-                val waypoint = fields.getOrNull(1)?.trim().orEmpty()
-                val owner = fields.getOrNull(2)?.trim().orEmpty()
+                // Igual que SEDAM Móvil: primero el dueño y después el número del waypoint (como TRACKPOS).
+                val owner = fields.getOrNull(1).toObjectPart()
+                val waypoint = fields.getOrNull(2).toObjectPart()
                 if (waypoint.isEmpty() || owner.isEmpty() || owner == myId) return
                 val key = "W$owner-$waypoint"
                 // El dueño lo deja de compartir o lo elimina con REMOVE.
@@ -242,6 +243,13 @@ class SedamSocketManager(
     }
 
     private fun String?.toCoord(): Double? = this?.trim()?.toDoubleOrNull()?.takeIf { it.isFinite() }
+
+    // Parte numérica sin ceros a la izquierda: el Bridge rebota "001" como "1" y deben ser el mismo
+    // objeto (igual que objectKey() de SEDAM Móvil).
+    private fun String?.toObjectPart(): String {
+        val text = this?.trim().orEmpty()
+        return if (text.isNotEmpty() && text.all(Char::isDigit)) text.trimStart('0').ifEmpty { "0" } else text
+    }
 
     private companion object {
         const val TAG = "SedamSocket"

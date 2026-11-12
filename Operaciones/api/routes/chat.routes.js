@@ -19,6 +19,8 @@ import { isInt } from "../utils/validators.js";
 
 // Emisión filtrada de mensajes de chat por socket
 import { emitChatMessage } from "../sockets/index.js";
+// Lo que se escribe en el chat de la operación también sale a la red SEDAM.
+import { forwardChatMessageToSedam } from "../services/sedamChat.service.js";
 import { getActorFromRequest, logOperacionEvento } from "../utils/timeline.js";
 
 // Crea la instancia del router que se exportará al final
@@ -464,6 +466,7 @@ router.post("/ops/:id/chat", requireAuth, async (req, res) => {
 
     // Emite el evento solo a quienes deben recibirlo según destino_tipo/destino_id
     await emitChatMessage(io, id_operacion, { ...messageToBroadcast, autor_rol: req.user.rol });
+    forwardChatMessageToSedam(messageToBroadcast);
 
     // Devuelve el mensaje enviado
     res.json({ ok: true, mensaje: { ...messageToBroadcast, autor_rol: req.user.rol } });
@@ -937,6 +940,7 @@ router.post("/ops/:id/chat/messages", requireAuth, async (req, res) => {
     // Emite solo a sockets con permiso según destino_tipo/destino_id
     const io = req.app.get("io");
     await emitChatMessage(io, id_operacion, payload);
+    forwardChatMessageToSedam(payload);
 
     // Respuesta final
     return res.json({ ok: true, item: payload });
@@ -1123,6 +1127,7 @@ router.post(
 
       const io = req.app.get("io");
       await emitChatMessage(io, id_operacion, payload);
+      forwardChatMessageToSedam(payload);
 
       return res.status(201).json({ ok: true, item: payload });
     } catch (err) {

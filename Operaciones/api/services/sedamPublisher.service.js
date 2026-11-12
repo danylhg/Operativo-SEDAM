@@ -5,7 +5,7 @@ import { advancedPoiPosition, isTargetPoi } from "../utils/poiMotion.js";
  * Transmite a la red SEDAM los waypoints y blancos PÚBLICOS de las operaciones activas, con las
  * mismas tramas que la app y la web de SEDAM Móvil:
  *   TRACKPOS,id_api,id_poi,sidc,nombre,lat,lon,0,rumbo,velocidad   (blanco; 0,0 → quitar)
- *   WAYPOINTPOS,id_poi,id_api,sidc,nombre,lat,lon,0                (waypoint; REMOVE → quitar)
+ *   WAYPOINTPOS,id_api,id_poi,sidc,nombre,lat,lon,0                (waypoint; REMOVE → quitar)
  * Se lee la base de datos cada TICK_MS, así no importa desde dónde se publicó (web o Android):
  *  - blancos: se reenvían en cada vuelta con su posición actual (los que se mueven avanzan igual
  *    que en el dashboard, y quien entre después a SEDAM los ve de inmediato).
@@ -84,7 +84,7 @@ export function startSedamPublisher({ sedam, log = console }) {
   const sendRemove = (identity, idPoi, info, now) => {
     send(identity, info.target
       ? `TRACKPOS,${identity.id},${idPoi},${info.sidc},${info.name},0,0,0,0,0`
-      : `WAYPOINTPOS,${idPoi},${identity.id},REMOVE,${info.name},0,0,0`);
+      : `WAYPOINTPOS,${identity.id},${idPoi},REMOVE,${info.name},0,0,0`);
     const previous = tombstones.get(idPoi);
     tombstones.set(idPoi, { ...info, at: now, until: previous?.until ?? now + REMOVE_REPEAT_FOR_MS });
   };
@@ -136,7 +136,7 @@ export function startSedamPublisher({ sedam, log = console }) {
         const stale = justConnected || !previous || previous.target !== target
           || previous.signature !== signature || now - previous.at >= WAYPOINT_REFRESH_MS;
         if (stale) {
-          send(identity, `WAYPOINTPOS,${idPoi},${identity.id},${sidc},${name},${coord(pos.lat)},${coord(pos.lon)},0`);
+          send(identity, `WAYPOINTPOS,${identity.id},${idPoi},${sidc},${name},${coord(pos.lat)},${coord(pos.lon)},0`);
           sent.set(idPoi, { target, sidc, name, signature, at: now });
         }
       }

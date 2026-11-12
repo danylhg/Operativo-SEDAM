@@ -69,6 +69,8 @@ class WearSocketManager(
         }
     }
 
+    fun isConnected(): Boolean = socket?.connected() == true
+
     fun matches(baseUrl: String, operationId: Int, idPersonal: Int): Boolean =
         this.baseUrl == baseUrl && this.operationId == operationId && this.idPersonal == idPersonal
 

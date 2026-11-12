@@ -67,6 +67,7 @@ class PhoneWearListenerService : WearableListenerService() {
             PATH_OPEN_PHONE -> openPhone(messageEvent)
             PATH_EMERGENCY -> mirrorEmergency(messageEvent)
             PATH_SESSION_REQUEST -> issueWearSession(messageEvent)
+            WearRelay.PATH_REQUEST -> WearRelay.onRequestFrame(this, messageEvent)
             PATH_VOICE_CALL_ACTION -> {
                 val payload = parsePayload(messageEvent)
                 voiceCallActionHandler?.invoke(

@@ -227,6 +227,121 @@
       background: rgba(239, 68, 68, 0.35);
     }
 
+    /* Cuadro de las unidades, waypoints y blancos de la red SEDAM: mismo contenido que el popup de
+       SEDAM Móvil, con la paleta de los cuadros de la app (.targetPopup): azul marino y borde celeste. */
+    .sedamPopup {
+      display: none;
+      position: absolute;
+      z-index: 1200;
+      border: 1px solid rgba(56, 189, 248, .42);
+      border-radius: 10px;
+      background: rgba(5, 25, 47, .96);
+      color: #f5f8fc;
+      box-shadow: 0 6px 14px rgba(0, 0, 0, .3);
+      font: 12px/1.35 system-ui, -apple-system, "Segoe UI", sans-serif;
+      max-width: min(76vw, 260px);
+    }
+    .sedamPopupContent {
+      margin: 11px 12px 10px;
+      min-width: 180px;
+    }
+    .sedamPopupClose {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 40px;
+      height: 40px;
+      border: none;
+      background: transparent;
+      color: #9bb0c7;
+      font: bold 18px/38px system-ui, sans-serif;
+      text-align: center;
+      padding: 0;
+    }
+    .sedamPopupClose:active { color: #f3c84b; }
+    .sedamPopupTip {
+      position: absolute;
+      left: 50%;
+      bottom: -8px;
+      width: 14px;
+      height: 14px;
+      background: #061a30;
+      border-right: 1px solid rgba(56, 189, 248, .42);
+      border-bottom: 1px solid rgba(56, 189, 248, .42);
+      transform: translateX(-50%) rotate(45deg);
+    }
+    .sedamPopup.below .sedamPopupTip { display: none; }
+    .sedamPopupHeader {
+      font-size: 13px;
+      font-weight: 800;
+      color: #f5f8fc;
+      margin-bottom: 8px;
+      padding-bottom: 7px;
+      padding-right: 26px;
+      border-bottom: 1px solid rgba(129, 157, 187, .18);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .sedamPopupBadge {
+      font-size: 10px;
+      font-weight: 800;
+      letter-spacing: .03em;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+    .sedamPopupBadge.type { color: #fde68a; background: rgba(146, 64, 14, .4); }
+    .sedamPopupBadge.tx { color: #bbf7d0; background: rgba(21, 128, 61, .4); }
+    .sedamPopupGrid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      row-gap: 4px;
+    }
+    .sedamPopupGrid .k { color: #9bb0c7; font-weight: 600; }
+    .sedamPopupNum {
+      color: #bff3ff;
+      font-family: ui-monospace, "Roboto Mono", monospace;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.01em;
+    }
+    .sedamPopupFooter {
+      margin-top: 8px;
+      padding-top: 7px;
+      border-top: 1px solid rgba(129, 157, 187, .18);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font: 10px ui-monospace, monospace;
+      color: #9bb0c7;
+    }
+    .sedamPopupState { margin-top: 8px; color: #9bb0c7; font-size: 11px; }
+    .sedamPopupState span { color: #4ade80; font-weight: 800; }
+    .sedamPopupActions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 10px;
+    }
+    .sedamPopupActions button {
+      flex: 1 1 45%;
+      min-height: 40px;
+      padding: 6px 4px;
+      border-radius: 7px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .sedamPopupActions .center { border: 1px solid rgba(56, 189, 248, .72); background: rgba(14, 116, 144, .48); color: #dff8ff; }
+    .sedamPopupActions .center:active { background: rgba(8, 145, 178, .7); }
+    .sedamPopupActions .follow { border: 1px solid rgba(74, 222, 128, .6); background: rgba(21, 128, 61, .35); color: #dcfce7; }
+    .sedamPopupActions .follow:active { background: rgba(22, 163, 74, .6); }
+    .sedamPopupActions .unfollow { border: 1px solid rgba(248, 113, 113, .7); background: rgba(127, 29, 29, .38); color: #fecaca; }
+    .sedamPopupActions .unfollow:active { background: rgba(185, 28, 28, .65); }
+
+
   </style>
 </head>
 
@@ -279,6 +394,12 @@
     <button id="routePopupDeleteBtn" class="poiActionBtn deleteBtn" type="button" aria-label="Eliminar ruta" title="Eliminar ruta" style="position:absolute;bottom:5px;right:8px;width:30px;height:27px;min-height:27px;margin:0;padding:0;">
       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
     </button>
+  </div>
+
+  <div id="sedamPopup" class="sedamPopup" role="dialog" aria-label="Información SEDAM">
+    <button id="sedamPopupClose" class="sedamPopupClose" type="button" aria-label="Cerrar">×</button>
+    <div id="sedamPopupContent" class="sedamPopupContent"></div>
+    <div class="sedamPopupTip"></div>
   </div>
 
   <script>
@@ -463,6 +584,11 @@
         return;
       }
 
+      // El paquete de calles suele cubrir menos zona que el satelital: debajo va la imagen
+      // satelital para que fuera de la cobertura de calles no quede solo el mapa mundial borroso.
+      if (layerKey === "osm" && tileLayerInfo.osm) {
+        viewer.imageryLayers.addImageryProvider(BASE_LAYER_PROVIDERS.satellite());
+      }
       const layer = viewer.imageryLayers.addImageryProvider(BASE_LAYER_PROVIDERS[layerKey]());
       if (layerKey === "satellite") addImageryWithFallback(layer, "osm");
     }
@@ -1790,6 +1916,9 @@
           if (activeGeoMsgPopupEntity) {
             updateGeoMsgPopupPosition(null);
           }
+          if (sedamPopupId) {
+            updateSedamPopupPosition();
+          }
         });
       }
       if (viewer.camera && viewer.camera.moveEnd) {
@@ -1814,6 +1943,16 @@
           followCancelHandler.setInputAction(disableFollowMyLocation, eventType);
         }
       });
+
+      // Como en SEDAM, "Seguir" una unidad SEDAM se suelta solo si el operador arrastra el mapa.
+      const sedamFollowHandler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
+      let sedamDragStart = null;
+      sedamFollowHandler.setInputAction((event) => { sedamDragStart = event.position; }, Cesium.ScreenSpaceEventType.LEFT_DOWN);
+      sedamFollowHandler.setInputAction(() => { sedamDragStart = null; }, Cesium.ScreenSpaceEventType.LEFT_UP);
+      sedamFollowHandler.setInputAction((event) => {
+        if (!sedamDragStart || !sedamFollowId) return;
+        if (Cesium.Cartesian2.distance(sedamDragStart, event.endPosition) > 10) sedamFollowId = null;
+      }, Cesium.ScreenSpaceEventType.MOUSE_MOVE);
 
       // Handler de clicks
       const handler = new Cesium.ScreenSpaceEventHandler(viewer.scene.canvas);
@@ -1852,6 +1991,8 @@
           const lat = Cesium.Math.toDegrees(cartographic.latitude);
           const lon = Cesium.Math.toDegrees(cartographic.longitude);
 
+          hideSedamPopup();
+
           if (pickMode === "start") {
             setStartPoint(lat, lon);
             pickMode = null;
@@ -1881,6 +2022,18 @@
           }
 
           if (!_drawMode) {
+            // Unidades, waypoints y blancos de la red SEDAM: su propio cuadro, como en SEDAM Móvil.
+            const sedamEntity = getSedamEntityAt(movement.position);
+            const sedamId = sedamEntity ? String(getEntityProperty(sedamEntity, "trackingId") || "") : "";
+            if (sedamId && sedamPopupInfo.has(sedamId)) {
+              setSelectedTracking(null, null);
+              hideTargetPopup();
+              hideRoutePopup();
+              notifyMapSelectionCleared();
+              showSedamPopup(sedamId);
+              return;
+            }
+
             const selectedObject = getSelectableObjectAt(movement.position);
             if (selectedObject) {
               if (isTrackingKind(selectedObject.kind)) {
@@ -2501,7 +2654,7 @@
       const size = selected ? TRACKING_SYMBOL_SIZE + 8 : TRACKING_SYMBOL_SIZE;
       const withBackground = selected || kind === "personal";
       loadTrackingSymbolBitmap(state.symbol, function (img) {
-        if (!entity.billboard) return;
+        if (!entity.billboard || trackingBillboardState.get(entity) !== state) return;
         const composed = composeTrackingBillboard(img, state.symbol, state.text, size, withBackground, selected ? 0.5 : 0.35);
         entity.billboard.image = composed.image;
         entity.billboard.width = composed.width;
@@ -2999,7 +3152,10 @@
       // Personal y vehículos usan el mismo gráfico de rumbo que los Blancos.
       // Equipos y dispositivos conservan su línea de rumbo actual.
       if (usesBlancoArrow) {
-        const arrowGraphic = poiDirectionArrowImage(heading);
+        // Cada imagen distinta se queda para siempre en el atlas de texturas: sin agrupar
+        // el rumbo en pasos de 5° (máx. 72 imágenes), el atlas rebasa el límite de la GPU
+        // tras unos minutos y todos los símbolos del mapa se ven como cuadros negros.
+        const arrowGraphic = poiDirectionArrowImage((Math.round(heading / 5) * 5) % 360);
         const verticalOrigin = Cesium.VerticalOrigin.CENTER;
         const pixelOffset = new Cesium.Cartesian2(0, -21);
         const alignedAxis = new Cesium.CallbackProperty(function () {
@@ -3149,6 +3305,30 @@
       upsertCachedDispositivoTracking(id, cached);
     }
 
+    function updateTrackingEntityInPlace(entity, key, position, label, mapLabel, marker, options, composeLabel) {
+      entity.position = position;
+      entity.name = label;
+      if (entity.label) entity.label.text = mapLabel || label;
+
+      const props = entity.properties;
+      props.tacticalType = options.tacticalType || "";
+      props.trackingKey = options.trackingKey || "";
+      props.trackingSidc = marker.sidc || "";
+      props.trackingFullLabel = label;
+      props.trackingMapLabel = mapLabel || label;
+      props.velocidad = options.velocidad ?? 0;
+      props.active = options.active === true;
+
+      // La imagen solo se recompone si cambió el símbolo o el texto.
+      if (!composeLabel) return;
+      const text = mapLabel || label;
+      const state = trackingBillboardState.get(entity);
+      if (state && state.symbol === marker.billboard.image && state.text === text) return;
+      trackingBillboardState.set(entity, { symbol: marker.billboard.image, text: text });
+      const isSelected = selectedTrackingKind === options.kind && selectedTrackingId === String(key);
+      refreshTrackingBillboard(entity, options.kind, isSelected);
+    }
+
     function upsertTrackingEntity(store, key, lat, lon, label, color, meta) {
       const coords = normalizeCoordinatePair(lat, lon);
       if (!viewer || !coords) return;
@@ -3157,10 +3337,18 @@
       const marker = getTrackingMilMarker(options, label);
       const mapLabel = makeTrackingMapLabel(options.kind || options.tacticalType, label, options);
       const current = store.get(key);
-      if (current) viewer.entities.remove(current);
       const position = Cesium.Cartesian3.fromDegrees(coords.lon, coords.lat);
 
       const composeLabel = !!(marker.billboard && marker.billboard.image && label);
+
+      // Si el marcador ya existe se actualiza en sitio: borrarlo y recrearlo
+      // en cada posición lo hacía parpadear mientras cargaba su imagen.
+      if (current && !!current.billboard === !!marker.billboard) {
+        updateTrackingEntityInPlace(current, key, position, label, mapLabel, marker, options, composeLabel);
+        upsertTrackingHeadingLine(options.trackingKey || (options.kind + ":" + key), coords.lat, coords.lon, color, options);
+        return;
+      }
+      if (current) viewer.entities.remove(current);
 
       const entity = viewer.entities.add({
         name: label,
@@ -3359,10 +3547,98 @@
     };
 
     // Unidades de la red SEDAM (socket cifrado): vehiculos, buques y puestos que ve el dashboard web.
+    // Waypoints (W...) y blancos (T...) de la red SEDAM: mismo aspecto que en SEDAM Móvil.
+    const sedamVectorEntities = new Map();
+    const sedamTargetSeenAt = new Map();
+
+    function upsertSedamObject(id, lat, lon, label, meta) {
+      const coords = normalizeCoordinatePair(lat, lon);
+      if (!viewer || !coords) return;
+      const isTarget = id.charAt(0) === "T";
+      const sidc = String(meta.sidc || (isTarget ? "SUGP-----------" : "GUGPGPRW----MXX"));
+      const heading = isTarget ? Number(meta.rumbo_grados) : 0;
+      const image = sedamSymbolImage(sidc, heading, isTarget ? meta.velocidad : 0);
+      const current = sedamUnitEntities.get(id);
+      if (current) viewer.entities.remove(current);
+      const entity = viewer.entities.add({
+        name: label,
+        position: Cesium.Cartesian3.fromDegrees(coords.lon, coords.lat),
+        billboard: image ? sedamBillboard(image) : undefined,
+        point: image ? undefined : {
+          pixelSize: 10,
+          color: Cesium.Color.YELLOW,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 2,
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        label: {
+          text: label,
+          font: "14px sans-serif",
+          fillColor: Cesium.Color.WHITE,
+          outlineColor: Cesium.Color.BLACK,
+          outlineWidth: 3,
+          style: Cesium.LabelStyle.FILL_AND_OUTLINE,
+          horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+          verticalOrigin: Cesium.VerticalOrigin.CENTER,
+          pixelOffset: sedamLabelOffset(),
+          heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        },
+        properties: {
+          trackingKind: "sedam",
+          trackingId: id,
+          trackingKey: "S:" + id,
+          tacticalType: "sedam",
+          trackingSidc: sidc,
+          trackingFullLabel: label,
+          trackingMapLabel: label,
+          velocidad: meta.velocidad ?? 0,
+          active: true
+        }
+      });
+      sedamUnitEntities.set(id, entity);
+
+      const vector = sedamVectorEntities.get(id);
+      if (vector) viewer.entities.remove(vector);
+      sedamVectorEntities.delete(id);
+      if (isTarget && sedamHasVector(sidc, heading)) {
+        // Con CallbackProperty la línea se genera sin worker: el worker de líneas pegadas
+        // al terreno no logra cargar sus datos desde file:// y detenía todo el dibujo del mapa.
+        const vectorPositions = sedamVectorPositions(coords.lat, coords.lon, heading);
+        sedamVectorEntities.set(id, viewer.entities.add({
+          polyline: {
+            positions: new Cesium.CallbackProperty(function () { return vectorPositions; }, false),
+            width: 2,
+            material: sedamVectorMaterial(sidc),
+            clampToGround: true
+          }
+        }));
+      }
+      if (isTarget) sedamTargetSeenAt.set(id, Date.now());
+    }
+
+    // Como SEDAM: un blanco ajeno que no se actualiza en 10 s deja de verse hasta que vuelva a llegar.
+    setInterval(function () {
+      const now = Date.now();
+      sedamTargetSeenAt.forEach(function (seenAt, id) {
+        const visible = now - seenAt <= SEDAM_REMOTE_TARGET_STALE_MS;
+        const entity = sedamUnitEntities.get(id);
+        if (entity) entity.show = visible;
+        const vector = sedamVectorEntities.get(id);
+        if (vector) vector.show = visible;
+      });
+    }, 1000);
+
     window.updateSedamUnit = function (key, lat, lon, label, meta) {
       try {
         const id = String(key || "");
         if (!id) return;
+        rememberSedamPopupInfo(id, lat, lon, label || id, meta || {});
+        if (/^[TW]/.test(id)) {
+          upsertSedamObject(id, lat, lon, label || id, meta || {});
+          return;
+        }
         const options = Object.assign({}, meta || {}, {
           kind: "sedam",
           trackingKey: "S:" + id,
@@ -3381,11 +3657,211 @@
       if (entity) viewer.entities.remove(entity);
       sedamUnitEntities.delete(id);
       removeTrackingHeadingLine("S:" + id);
+      const vector = sedamVectorEntities.get(id);
+      if (vector) viewer.entities.remove(vector);
+      sedamVectorEntities.delete(id);
+      sedamTargetSeenAt.delete(id);
+      sedamPopupInfo.delete(id);
+      if (sedamPopupId === id) hideSedamPopup();
+      if (sedamFollowId === id) sedamFollowId = null;
     };
 
     window.clearSedamUnits = function () {
       Array.from(sedamUnitEntities.keys()).forEach(window.removeSedamUnit);
     };
+
+    // ── Cuadro al tocar una unidad, waypoint o blanco SEDAM (popup de MapMarkers.jsx de SEDAM Móvil) ──
+    const sedamPopupInfo = new Map();
+    let sedamPopupId = null;
+    let sedamFollowId = null;
+
+    function rememberSedamPopupInfo(id, lat, lon, label, meta) {
+      const course = Number(meta.curso ?? meta.rumbo_grados);
+      const speed = Number(meta.velocidad);
+      sedamPopupInfo.set(id, {
+        id: id,
+        lat: Number(lat),
+        lon: Number(lon),
+        name: label,
+        sidc: String(meta.sidc || ""),
+        course: Number.isFinite(course) ? course : null,
+        speed: Number.isFinite(speed) ? speed : 0,
+        updatedAt: Date.now()
+      });
+      if (sedamPopupId === id) renderSedamPopup();
+      if (sedamFollowId === id) centerSedamCamera(Number(lat), Number(lon), false);
+    }
+
+    function sedamEsc(value) {
+      return String(value == null ? "" : value).replace(/[&<>"']/g, function (c) {
+        return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c];
+      });
+    }
+
+    function sedamFmt(value, digits) {
+      const n = Number(value);
+      return Number.isFinite(n) ? n.toFixed(digits == null ? 6 : digits) : "-";
+    }
+
+    function sedamFmtTime(ts) {
+      return ts > 0 ? new Date(ts).toLocaleTimeString() : "—";
+    }
+
+    function sedamPlatformLabel(sidc) {
+      switch (String(sidc || "").toUpperCase().charAt(2)) {
+        case "A": return "Aéreo";
+        case "S": return "Superficie";
+        case "U": return "Submarino";
+        case "G": return "Terrestre";
+        default: return "—";
+      }
+    }
+
+    // Mismas etiquetas que SEDAM, con la paleta oscura de los cuadros de la app.
+    const SEDAM_IDENTITY_BADGES = {
+      H: { text: "HOSTIL", background: "rgba(127,29,29,.45)", color: "#fecaca" },
+      F: { text: "AMIGO", background: "rgba(30,64,175,.45)", color: "#bfdbfe" },
+      N: { text: "NEUTRAL", background: "rgba(21,128,61,.4)", color: "#bbf7d0" },
+      U: { text: "DESCONOCIDO", background: "rgba(71,85,105,.5)", color: "#e2e8f0" }
+    };
+
+    function sedamIdentityBadge(sidc) {
+      const badge = SEDAM_IDENTITY_BADGES[String(sidc || "").toUpperCase().charAt(1)] || SEDAM_IDENTITY_BADGES.U;
+      return '<span class="sedamPopupBadge" style="background:' + badge.background + ';color:' + badge.color + '">' + badge.text + '</span>';
+    }
+
+    function sedamRow(label, value, numeric) {
+      return '<span class="k">' + label + '</span><span' + (numeric ? ' class="sedamPopupNum"' : '') + '>' + value + '</span>';
+    }
+
+    function sedamPopupHtml(info) {
+      const kind = info.id.charAt(0);
+      const coords = sedamRow("Lat:", sedamFmt(info.lat), true) + sedamRow("Lng:", sedamFmt(info.lon), true);
+      const sidc = sedamEsc(info.sidc || "—");
+      const center = '<button type="button" data-sedam-action="center" class="center">Centrar</button>';
+
+      if (kind === "W") {
+        const code = info.sidc.toUpperCase();
+        const type = code.indexOf("GPOW") >= 0 ? "ROUTE PT" : code.indexOf("GPPW") >= 0 ? "ACTION PT" : "REF PT";
+        return '<div class="sedamPopupHeader"><span>📍 ' + sedamEsc(info.name) + '</span>' + sedamIdentityBadge(code) + '</div>' +
+          '<div class="sedamPopupGrid">' + coords + sedamRow("Actualizado:", sedamFmtTime(info.updatedAt), true) + '</div>' +
+          '<div class="sedamPopupFooter"><span>' + sidc + '</span>' +
+          '<span class="sedamPopupBadge type">' + type + '</span></div>' +
+          '<div class="sedamPopupActions">' + center + '</div>';
+      }
+
+      if (kind === "T") {
+        return '<div class="sedamPopupHeader"><span>🎯 ' + sedamEsc(info.name) + '</span>' + sedamIdentityBadge(info.sidc) + '</div>' +
+          '<div class="sedamPopupGrid">' + coords +
+          sedamRow("Velocidad:", sedamFmt(info.speed, 2) + " km/h", true) +
+          sedamRow("Rumbo:", (info.course == null ? "-" : sedamEsc(info.course)) + "°", true) +
+          sedamRow("Actualizado:", sedamFmtTime(info.updatedAt), true) +
+          sedamRow("Plataforma:", sedamPlatformLabel(info.sidc)) + '</div>' +
+          '<div class="sedamPopupFooter"><span>' + sidc + '</span>' +
+          '<span class="sedamPopupBadge tx">● TX</span></div>' +
+          '<div class="sedamPopupActions">' + center + '</div>';
+      }
+
+      const following = sedamFollowId === info.id;
+      return '<div class="sedamPopupHeader"><span>' + sedamEsc(info.name) + '</span></div>' +
+        '<div class="sedamPopupGrid">' + coords +
+        sedamRow("Vel:", sedamFmt(info.speed, 2) + " km/h", true) +
+        sedamRow("Curso:", info.course == null ? "-" : info.course.toFixed(0) + "°", true) +
+        sedamRow("Tipo:", sedamPlatformLabel(info.sidc)) +
+        '<span class="k">SIDC:</span><span class="sedamPopupNum" style="font-size:10px">' + sidc + '</span>' +
+        sedamRow("Actualizado:", sedamFmtTime(info.updatedAt), true) + '</div>' +
+        '<div class="sedamPopupState">Estado <span>ACTIVO</span></div>' +
+        '<div class="sedamPopupActions">' + center +
+        '<button type="button" data-sedam-action="follow" class="' + (following ? "unfollow" : "follow") + '">' +
+        (following ? "Dejar de seguir" : "Seguir") + '</button>' +
+        '</div>';
+    }
+
+    function renderSedamPopup() {
+      const info = sedamPopupInfo.get(sedamPopupId);
+      const content = document.getElementById("sedamPopupContent");
+      if (!info || !content) { hideSedamPopup(); return; }
+      content.innerHTML = sedamPopupHtml(info);
+      updateSedamPopupPosition();
+    }
+
+    function showSedamPopup(id) {
+      const popup = document.getElementById("sedamPopup");
+      if (!popup || !sedamPopupInfo.has(id)) return;
+      sedamPopupId = id;
+      popup.style.display = "block";
+      renderSedamPopup();
+    }
+
+    function hideSedamPopup() {
+      sedamPopupId = null;
+      const popup = document.getElementById("sedamPopup");
+      if (popup) popup.style.display = "none";
+    }
+
+    // La punta del cuadro apunta al centro del símbolo; si no cabe arriba, se abre debajo sin punta.
+    function updateSedamPopupPosition() {
+      const popup = document.getElementById("sedamPopup");
+      const entity = sedamPopupId ? sedamUnitEntities.get(sedamPopupId) : null;
+      if (!popup || !entity || !viewer || popup.style.display === "none") return;
+      const cartesian = entity.position && entity.position.getValue
+        ? entity.position.getValue(viewer.clock.currentTime)
+        : entity.position;
+      const pos = cartesian ? Cesium.SceneTransforms.wgs84ToWindowCoordinates(viewer.scene, cartesian) : null;
+      if (!pos) return;
+      const viewportWidth = viewer.canvas.clientWidth || window.innerWidth;
+      const viewportHeight = viewer.canvas.clientHeight || window.innerHeight;
+      const width = popup.offsetWidth || 220;
+      const height = popup.offsetHeight || 200;
+      let top = pos.y - height - 12;
+      const below = top < 16;
+      if (below) top = pos.y + SEDAM_SYMBOL_PX / 2 + 4;
+      popup.classList.toggle("below", below);
+      const left = Math.max(8, Math.min(viewportWidth - width - 8, pos.x - width / 2));
+      popup.style.left = Math.round(left) + "px";
+      popup.style.top = Math.round(Math.max(16, Math.min(viewportHeight - height - 16, top))) + "px";
+    }
+
+    function centerSedamCamera(lat, lon, zoomIn) {
+      if (!viewer || !Number.isFinite(lat) || !Number.isFinite(lon)) return;
+      const currentHeight = viewer.camera.positionCartographic.height;
+      // Como SEDAM al "Centrar": acerca hasta zoom ~16 si estaba más lejos.
+      const height = zoomIn ? Math.min(currentHeight, 2500) : currentHeight;
+      viewer.camera.flyTo({ destination: Cesium.Cartesian3.fromDegrees(lon, lat, height), duration: zoomIn ? 1.2 : 0.4 });
+    }
+
+    function getSedamEntityAt(position) {
+      if (!viewer || !viewer.scene) return null;
+      try {
+        const picked = viewer.scene.drillPick ? viewer.scene.drillPick(position, 10) : [];
+        for (const item of picked) {
+          const ent = item && item.id;
+          if (!ent || isIgnoredSelectionEntity(ent)) continue;
+          const kind = String(getEntityProperty(ent, "trackingKind") || "");
+          if (kind === "sedam") return ent;
+          // Lo propio que esté encima (personal, POIs, GEO-MSG) conserva su ficha.
+          const entId = String(ent.id || "");
+          if (isTrackingKind(kind) || entId.indexOf("poi_") === 0 || entId.indexOf("geomsg_") === 0) return null;
+        }
+      } catch (e) {}
+      return null;
+    }
+
+    document.getElementById("sedamPopupClose").addEventListener("click", hideSedamPopup);
+    document.getElementById("sedamPopupContent").addEventListener("click", function (event) {
+      const button = event.target.closest("[data-sedam-action]");
+      const info = sedamPopupInfo.get(sedamPopupId);
+      if (!button || !info) return;
+      if (button.dataset.sedamAction === "center") {
+        hideSedamPopup();
+        centerSedamCamera(info.lat, info.lon, true);
+      } else if (button.dataset.sedamAction === "follow") {
+        sedamFollowId = sedamFollowId === info.id ? null : info.id;
+        hideSedamPopup();
+        if (sedamFollowId) centerSedamCamera(info.lat, info.lon, false);
+      }
+    });
+
 
     window.updateTrackingDispositivo = function (idDispositivo, lat, lon, label, meta) {
       try {
@@ -3927,42 +4403,26 @@
         pointsUpward: pointsUpward
       };
     }
-    function blancoLabelOffset(headingDeg, useBillboard) {
-      if (!useBillboard) return new Cesium.Cartesian2(-38, -12);
-      // La etiqueta queda fuera del recorrido de la flecha. Para rumbo norte
-      // se coloca debajo del símbolo, dejando libre la flecha superior.
-      if (headingDeg <= 45 || headingDeg >= 315) return new Cesium.Cartesian2(0, 22);
-      if (headingDeg <= 135) return new Cesium.Cartesian2(-42, -46);
-      if (headingDeg <= 225) return new Cesium.Cartesian2(0, -48);
-      return new Cesium.Cartesian2(42, -46);
-    }
-    function updatePoiHeadingArrow(entityId, lat, lon, headingDeg, color) {
+    // Vector de rumbo del Blanco como en SEDAM Móvil: línea punteada de 80 m que
+    // sigue al Blanco mientras avanza.
+    function updatePoiHeadingArrow(entityId, lat, lon, headingDeg, sidc) {
       if (!viewer || !Number.isFinite(lat) || !Number.isFinite(lon) || !Number.isFinite(headingDeg)) return;
-      const arrowGraphic = poiDirectionArrowImage(headingDeg);
-      const current = poiHeadingEntities.get(entityId);
-      if (current) {
-        current.billboard.image = arrowGraphic.image;
-        current.billboard.verticalOrigin = Cesium.VerticalOrigin.CENTER;
-        current.billboard.pixelOffset = new Cesium.Cartesian2(0, -21);
-        return;
-      }
+      if (poiHeadingEntities.has(entityId)) return;
       const arrow = viewer.entities.add({
         id: entityId + '_heading',
-        position: new Cesium.CallbackProperty(function () {
-          const target = poiEntities.get(entityId);
-          if (!target || !target.position) return Cesium.Cartesian3.fromDegrees(lon, lat);
-          return target.position.getValue
-            ? target.position.getValue(viewer.clock.currentTime)
-            : target.position;
-        }, false),
-        billboard: {
-          image: arrowGraphic.image,
-          horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
-          verticalOrigin: Cesium.VerticalOrigin.CENTER,
-          pixelOffset: new Cesium.Cartesian2(0, -21),
-          width: 80,
-          height: 80,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY
+        polyline: {
+          positions: new Cesium.CallbackProperty(function () {
+            const target = poiEntities.get(entityId);
+            const position = target && target.position
+              ? (target.position.getValue ? target.position.getValue(viewer.clock.currentTime) : target.position)
+              : null;
+            if (!position) return sedamVectorPositions(lat, lon, headingDeg);
+            const carto = Cesium.Cartographic.fromCartesian(position);
+            return sedamVectorPositions(Cesium.Math.toDegrees(carto.latitude), Cesium.Math.toDegrees(carto.longitude), headingDeg);
+          }, false),
+          width: 2,
+          material: sedamVectorMaterial(sidc),
+          clampToGround: true
         },
         properties: { tacticalType: 'poi-heading', poiId: entityId }
       });
@@ -3983,7 +4443,7 @@
         const lon = motion.lon + eastM / (111320 * Math.max(0.1, Math.cos(Cesium.Math.toRadians(motion.lat))));
         entity.position = Cesium.Cartesian3.fromDegrees(lon, lat);
         if (motion.showHeadingArrow) {
-          updatePoiHeadingArrow(entityId, lat, lon, motion.headingDeg, motion.color);
+          updatePoiHeadingArrow(entityId, lat, lon, motion.headingDeg, motion.sidc);
         }
         if (entity.properties) {
           entity.properties.poiLat = lat;
@@ -4006,26 +4466,97 @@
     let operationZoneForGrid = null;
     let pendingOperationGrid = null;
 
-    function getMilSymbolImage(sidc) {
+    // Waypoints y blancos con el mismo aspecto que SEDAM Móvil (mismas reglas que
+    // Operaciones/js/sedam.symbols.js del dashboard):
+    //  - símbolo milsymbol de tamaño 60 en un cuadro de 60x60 px centrado en la posición;
+    //  - siempre con la flecha de dirección de milsymbol (el rumbo, o 0) y la velocidad;
+    //  - waypoints ("G...") en un solo color según su identidad;
+    //  - blancos con rumbo distinto de 0: línea punteada de 80 m hacia el rumbo.
+    const SEDAM_SYMBOL_PX = 60;
+    const SEDAM_VECTOR_METERS = 80;
+    const SEDAM_REMOTE_TARGET_STALE_MS = 10000;
+    const SEDAM_WAYPOINT_COLORS = { F: '#3b82f6', H: '#ef4444', N: '#22c55e', U: '#eab308' };
+    const SEDAM_VECTOR_COLORS = { F: '#3b82f6', H: '#ef4444', N: '#22c55e' };
+    const sedamSymbolCache = new Map();
+    // Tamaño real de cada SVG: milsymbol no lo hace cuadrado (la flecha lo alarga).
+    const sedamSymbolSizes = new Map();
+
+    function isSedamPointSidc(sidc) {
+      return /^[SG]/i.test(String(sidc || ''));
+    }
+
+    function sedamSymbolImage(sidc, heading, speed) {
+      const code = String(sidc || '').toUpperCase();
+      if (!code || typeof ms === 'undefined' || typeof ms.Symbol !== 'function') return null;
+      const direction = Number.isFinite(Number(heading)) ? Number(heading) : 0;
+      const velocity = Number.isFinite(Number(speed)) ? Number(speed) : 0;
+      const key = code + '|' + direction + '|' + velocity;
+      if (sedamSymbolCache.has(key)) return sedamSymbolCache.get(key);
+      let image = null;
       try {
-        if (!sidc || typeof ms === 'undefined' || typeof ms.Symbol !== 'function') return null;
-        const waypointColors = { F: '#F7FAFF', H: '#FF3347', N: '#00F53D', U: '#FFF000' };
-        const isWaypoint = String(sidc).startsWith('G');
-        const symbol = new ms.Symbol(sidc, isWaypoint ? {
-          size: 500,
-          monoColor: waypointColors[String(sidc).charAt(1)] || '#FFF000',
-          fill: false
-        } : { size: 500, colorMode: 'Light' });
-        if (typeof symbol.isValid === 'function' && symbol.isValid() === false) return null;
-        if (typeof symbol.isValid === 'function' && symbol.isValid() === false) return null;
-        if (typeof symbol.asSVG !== 'function') return null;
-        const svg = symbol.asSVG();
-        if (!svg || />\s*\?\s*</.test(svg)) return null;
-        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+        const options = { size: SEDAM_SYMBOL_PX, direction: direction, speed: velocity, uniqueDesignation: '' };
+        if (code.charAt(0) === 'G') options.monoColor = SEDAM_WAYPOINT_COLORS[code.charAt(1)] || SEDAM_WAYPOINT_COLORS.U;
+        const symbol = new ms.Symbol(code, options);
+        const svg = (typeof symbol.isValid === 'function' && symbol.isValid() === false) ? null : symbol.asSVG();
+        if (svg && !/>\s*\?\s*</.test(svg)) {
+          image = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+          const size = symbol.getSize();
+          sedamSymbolSizes.set(image, { width: size.width, height: size.height });
+        }
       } catch (e) {
-        console.error('[POI][WEB] Error creando milsymbol: ' + e.message);
-        return null;
+        console.error('[SEDAM] Error creando milsymbol: ' + e.message);
       }
+      if (sedamSymbolCache.size > 500) {
+        sedamSymbolCache.clear();
+        sedamSymbolSizes.clear();
+      }
+      sedamSymbolCache.set(key, image);
+      return image;
+    }
+
+    // Como el <img> de 60x60 de SEDAM: el símbolo cabe en el cuadro sin deformarse.
+    function sedamBillboard(image) {
+      const size = sedamSymbolSizes.get(image) || { width: SEDAM_SYMBOL_PX, height: SEDAM_SYMBOL_PX };
+      const scale = SEDAM_SYMBOL_PX / Math.max(size.width, size.height, 1);
+      return {
+        image: image,
+        width: size.width * scale,
+        height: size.height * scale,
+        horizontalOrigin: Cesium.HorizontalOrigin.CENTER,
+        verticalOrigin: Cesium.VerticalOrigin.CENTER,
+        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
+        disableDepthTestDistance: Number.POSITIVE_INFINITY
+      };
+    }
+
+    function sedamLabelOffset() {
+      return new Cesium.Cartesian2(0, SEDAM_SYMBOL_PX / 2 + 10);
+    }
+
+    function sedamHasVector(sidc, heading) {
+      const value = Number(heading);
+      return String(sidc || '').toUpperCase().charAt(0) === 'S' && Number.isFinite(value) && value !== 0;
+    }
+
+    // Grosor 2, opacidad 0.85 y guiones "6 4", como la línea de SEDAM.
+    function sedamVectorMaterial(sidc) {
+      const color = SEDAM_VECTOR_COLORS[String(sidc || '').toUpperCase().charAt(1)] || '#a855f7';
+      return new Cesium.PolylineDashMaterialProperty({
+        color: Cesium.Color.fromCssColorString(color).withAlpha(0.85),
+        dashLength: 10,
+        dashPattern: 0xffc0
+      });
+    }
+
+    function sedamVectorPositions(lat, lon, heading) {
+      const radius = 6371000;
+      const brng = Cesium.Math.toRadians(Number(heading));
+      const lat1 = Cesium.Math.toRadians(lat);
+      const lon1 = Cesium.Math.toRadians(lon);
+      const d = SEDAM_VECTOR_METERS / radius;
+      const lat2 = Math.asin(Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng));
+      const lon2 = lon1 + Math.atan2(Math.sin(brng) * Math.sin(d) * Math.cos(lat1), Math.cos(d) - Math.sin(lat1) * Math.sin(lat2));
+      return Cesium.Cartesian3.fromDegreesArray([lon, lat, Cesium.Math.toDegrees(lon2), Cesium.Math.toDegrees(lat2)]);
     }
 
     function getCleanDisplayLabel(rawName, defaultList, fallbackIfLabel) {
@@ -4084,13 +4615,11 @@
         const headingDeg = hasHeading ? ((parsedHeading % 360) + 360) % 360 : 0;
         // La posición actual de un Blanco en movimiento ya viene calculada por el
         // servidor (igual para todos los dispositivos); no se restaura una local.
-        // En Android los Blancos se guardan como MIL; aceptamos tambiÃ©n el
-        // nombre explÃ­cito para los datos recibidos de versiones anteriores.
-        const normalizedPoiType = String(tipoPoi || '').trim().toUpperCase();
-        const isBlanco = normalizedPoiType === 'MIL' || normalizedPoiType.includes('BLANCO') || normalizedPoiType.includes('TARGET');
         const normalizedIconoSrc = (typeof iconoSrc === 'string') ? iconoSrc.trim() : iconoSrc;
         const normalizedSidc = (typeof sidc === 'string') ? sidc.trim() : sidc;
-        const milImage = getMilSymbolImage(normalizedSidc || (normalizedIconoSrc && (normalizedIconoSrc.startsWith('S') || normalizedIconoSrc.startsWith('G')) ? normalizedIconoSrc : null));
+        // Waypoints y blancos se dibujan como en SEDAM Móvil (con su rumbo y velocidad).
+        const symbolSidc = normalizedSidc || (normalizedIconoSrc && (normalizedIconoSrc.startsWith('S') || normalizedIconoSrc.startsWith('G')) ? normalizedIconoSrc : null);
+        const milImage = isSedamPointSidc(symbolSidc) ? sedamSymbolImage(symbolSidc, headingDeg, speedKmh) : null;
         const isSafeImageSource = (value) => {
           if (!value || typeof value !== 'string' || value === 'null' || value.endsWith('/null')) return false;
           if (/\s/.test(value) || value.length > 2048) return false;
@@ -4109,8 +4638,8 @@
         const billboardImage = milImage || (useImageSrc ? normalizedIconoSrc : null);
         const useBillboard = !!billboardImage;
         const billboardScale = 0.05;
-        const labelOffset = isBlanco && hasHeading
-          ? blancoLabelOffset(headingDeg, useBillboard)
+        const labelOffset = milImage
+          ? sedamLabelOffset()
           : (useBillboard ? new Cesium.Cartesian2(0, -48) : new Cesium.Cartesian2(0, -20));
 
         console.log('[POI][WEB] addPoiToMap in', JSON.stringify({
@@ -4129,7 +4658,7 @@
         const entity = viewer.entities.add({
           id: entityId,
           position: Cesium.Cartesian3.fromDegrees(lon, lat),
-          billboard: useBillboard ? {
+          billboard: milImage ? sedamBillboard(milImage) : useBillboard ? {
             image: billboardImage,
             verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
             heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
@@ -4191,18 +4720,17 @@
         }));
 
         poiEntities.set(entityId, entity);
-        // Solo los Blancos con rumbo informado muestran direcciÃ³n. De este
-        // modo Waypoints y otros POI no reciben una flecha apuntando al norte
-        // por el valor por defecto cuando no tienen rumbo.
-        if (isBlanco && hasHeading) {
-          updatePoiHeadingArrow(entityId, Number(lat), Number(lon), headingDeg, cesiumColor);
+        // Como SEDAM: los blancos con rumbo distinto de 0 llevan la línea punteada de 80 m.
+        const showHeadingVector = !!milImage && sedamHasVector(symbolSidc, headingDeg);
+        if (showHeadingVector) {
+          updatePoiHeadingArrow(entityId, Number(lat), Number(lon), headingDeg, symbolSidc);
         }
         // Un Blanco privado permanece quieto; empieza a moverse al hacerse público.
         if (speedKmh > 0 && String(visibility || 'PRIVADO').toUpperCase() === 'PUBLICO') {
           poiMotionStates.set(entityId, {
             lat: Number(lat), lon: Number(lon), speedKmh, headingDeg,
             savedLat: savedLat, savedLon: savedLon,
-            color: cesiumColor, showHeadingArrow: isBlanco && hasHeading,
+            sidc: symbolSidc, showHeadingArrow: showHeadingVector,
             startedAt: Date.now()
           });
         } else {

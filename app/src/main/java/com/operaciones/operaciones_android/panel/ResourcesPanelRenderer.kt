@@ -639,7 +639,7 @@ internal class ResourcesPanelRenderer(
                 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
                 <script src="milsymbol.min.js"></script><style>html,body,#s{width:100%;height:100%;margin:0;background:transparent;overflow:hidden}#s{display:flex;align-items:center;justify-content:center}svg{max-width:34px;max-height:34px}</style>
                 </head><body><div id="s"></div><script>
-                try{var sidc='$safeSidc';var colors={F:'#F7FAFF',H:'#FF3347',N:'#00F53D',U:'#FFF000'};var wp=sidc.charAt(0)==='G';var o=wp?{size:46,monoColor:colors[sidc.charAt(1)]||'#FFF000',fill:false}:{size:46,colorMode:'Light',fill:true};document.getElementById('s').innerHTML=new ms.Symbol(sidc,o).asSVG()||'';}catch(x){}
+                try{var sidc='$safeSidc';var colors={F:'#3b82f6',H:'#ef4444',N:'#22c55e',U:'#eab308'};var wp=sidc.charAt(0)==='G';var o=wp?{size:46,monoColor:colors[sidc.charAt(1)]||'#eab308'}:{size:46,colorMode:'Light',fill:true};document.getElementById('s').innerHTML=new ms.Symbol(sidc,o).asSVG()||'';}catch(x){}
                 </script></body></html>
                 """.trimIndent(),
                 "text/html",

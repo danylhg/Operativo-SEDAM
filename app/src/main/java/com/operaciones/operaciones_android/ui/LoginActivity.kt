@@ -1,6 +1,8 @@
 package com.operaciones.operaciones_android.ui
 import com.operaciones.operaciones_android.config.ApiConfig
 import com.operaciones.operaciones_android.config.SedamNetworkConfig
+import com.operaciones.operaciones_android.network.ServerDiscovery
+import com.operaciones.operaciones_android.network.WifiNetworkBinder
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -43,7 +45,15 @@ import com.operaciones.operaciones_android.R
 class LoginActivity : AppCompatActivity() {
     companion object {
         private const val PHONE_STATE_PERMISSION_REQUEST = 202
+        private const val NO_SERVER_MESSAGE =
+            "No se encontró el servidor. Conecta el teléfono a la misma red Wi-Fi que la compu " +
+                "(o a su hotspot) y, si tienes VPN, apágala o permite la red local."
+        private const val VPN_BLOCKS_MESSAGE =
+            "La VPN no deja usar el Wi-Fi local. Apaga la VPN (o exclúyela para esta app) " +
+                "para conectarte a la compu sin internet."
     }
+
+    private var loginAttempt = 0
 
     private lateinit var inputUsername: EditText
     private lateinit var inputPassword: EditText
@@ -68,6 +78,7 @@ class LoginActivity : AppCompatActivity() {
         ApiConfig.load(this)
         if (openFromWearIfPossible()) return
         setContentView(R.layout.activity_login)
+        mantenerAlturaAlAbrirTeclado()
 
         inputUsername = findViewById(R.id.inputNumControl)
         inputPassword = findViewById(R.id.inputPassword)
@@ -76,13 +87,6 @@ class LoginActivity : AppCompatActivity() {
         btnLogin      = findViewById(R.id.btnLogin)
         tvError       = findViewById(R.id.tvError)
         progress      = findViewById(R.id.loginProgress)
-
-        // Al volver a abrir la aplicación reutilizamos la sesión guardada si
-        // su JWT todavía está dentro de las cuatro horas de vigencia.
-        AuthManager.getCurrentUser(this)?.let { user ->
-            fetchOperacionYNavegar(user)
-            return
-        }
 
         inputPassword.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE) { attemptLogin(); true } else false
@@ -105,6 +109,34 @@ class LoginActivity : AppCompatActivity() {
             currentCall?.cancel()
             setLoading(false)
             showApiAddressDialog()
+        }
+
+        // Al volver a abrir la aplicación reutilizamos la sesión guardada si
+        // su JWT todavía está dentro de las cuatro horas de vigencia. Los botones
+        // se conectan antes: si el servidor no responde, el operador debe poder
+        // corregir la dirección o volver a iniciar sesión.
+        AuthManager.getCurrentUser(this)?.let { user -> fetchOperacionYNavegar(user) }
+    }
+
+    /**
+     * Si una petición no llega a la API, busca la compu en la red local y, si la encuentra en
+     * otra dirección, la guarda y llama a [retry]. Si no, llama a [onNotFound] con el mensaje.
+     */
+    private fun searchServerAndRetry(retry: () -> Unit, onNotFound: (String) -> Unit) {
+        val attempt = ++loginAttempt
+        setLoading(true)
+        btnLogin.text = "BUSCANDO SERVIDOR…"
+        loadingTextRunnable?.let { mainHandler.removeCallbacks(it) }
+        searchServer { found ->
+            if (attempt != loginAttempt) return@searchServer
+            if (found != null && found != ApiConfig.BASE_URL) {
+                saveFoundServer(found)
+                Toast.makeText(this, "Servidor encontrado: $found", Toast.LENGTH_SHORT).show()
+                retry()
+            } else {
+                setLoading(false)
+                onNotFound(if (WifiNetworkBinder.vpnBlocksWifi) VPN_BLOCKS_MESSAGE else NO_SERVER_MESSAGE)
+            }
         }
     }
 
@@ -144,6 +176,21 @@ class LoginActivity : AppCompatActivity() {
         btnTogglePassword.contentDescription = if (passwordVisible) "Ocultar contraseña" else "Mostrar contraseña"
     }
 
+    /**
+     * Fija la altura mínima del formulario a la mayor altura visible. Así el teclado
+     * no colapsa los espaciadores que lo centran: la página completa, incluido el
+     * botón DIRECCIONES, conserva su distribución y se desplaza como una sola pieza.
+     */
+    private fun mantenerAlturaAlAbrirTeclado() {
+        val contenido = findViewById<View>(R.id.loginContent)
+        findViewById<View>(R.id.loginScroll).addOnLayoutChangeListener { _, _, top, _, bottom, _, _, _, _ ->
+            val altura = bottom - top
+            if (altura > contenido.minimumHeight) {
+                contenido.post { contenido.minimumHeight = altura }
+            }
+        }
+    }
+
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (event.action == MotionEvent.ACTION_DOWN) {
             hideKeyboardIfTouchOutsideFocusedInput(event)
@@ -153,8 +200,13 @@ class LoginActivity : AppCompatActivity() {
 
     // ── Paso 1: autenticar ────────────────────────────────────────────────────
 
-    private fun attemptLogin() {
+    /**
+     * @param searchIfUnreachable si no se llega a la API, busca la compu en la red local
+     * (sin internet, p. ej. en Ku) y reintenta una vez con la dirección encontrada.
+     */
+    private fun attemptLogin(searchIfUnreachable: Boolean = true) {
         hideKeyboard()
+        val attempt = ++loginAttempt
 
         val username = inputUsername.text.toString().trim()
         val password = inputPassword.text.toString()
@@ -202,8 +254,16 @@ class LoginActivity : AppCompatActivity() {
                 if (call.isCanceled()) return
                 android.util.Log.e("LoginActivity", "Fallo de red al iniciar sesión: ${call.request().url}", e)
                 runOnUiThread {
-                    setLoading(false)
-                    showError("No se pudo conectar.")
+                    if (attempt != loginAttempt) return@runOnUiThread
+                    if (!searchIfUnreachable) {
+                        setLoading(false)
+                        showError(NO_SERVER_MESSAGE)
+                        return@runOnUiThread
+                    }
+                    searchServerAndRetry(
+                        retry = { attemptLogin(searchIfUnreachable = false) },
+                        onNotFound = ::showError
+                    )
                 }
             }
             override fun onResponse(call: Call, response: Response) {
@@ -346,9 +406,9 @@ class LoginActivity : AppCompatActivity() {
 
     // ── Paso 2: consultar operación asignada ──────────────────────────────────
 
-    private fun fetchOperacionYNavegar(user: User) {
+    private fun fetchOperacionYNavegar(user: User, searchIfUnreachable: Boolean = true) {
         if (user.esSupervisor) {
-            fetchOperacionesSupervision(user)
+            fetchOperacionesSupervision(user, searchIfUnreachable)
             return
         }
         currentCall?.cancel()
@@ -369,8 +429,15 @@ class LoginActivity : AppCompatActivity() {
                 if (call.isCanceled()) return
                 android.util.Log.e("LoginActivity", "Fallo de red al consultar la operación asignada: ${call.request().url}", e)
                 runOnUiThread {
-                    setLoading(false)
-                    showError("No se pudo obtener la operación asignada.\nVerifica tu conexión.")
+                    if (searchIfUnreachable) {
+                        searchServerAndRetry(
+                            retry = { fetchOperacionYNavegar(user, searchIfUnreachable = false) },
+                            onNotFound = ::showError
+                        )
+                    } else {
+                        setLoading(false)
+                        showError("No se pudo obtener la operación asignada.\n$NO_SERVER_MESSAGE")
+                    }
                 }
             }
             override fun onResponse(call: Call, response: Response) {
@@ -399,7 +466,7 @@ class LoginActivity : AppCompatActivity() {
 
     // ── Supervisor: elegir operación activa ───────────────────────────────────
 
-    private fun fetchOperacionesSupervision(user: User) {
+    private fun fetchOperacionesSupervision(user: User, searchIfUnreachable: Boolean = true) {
         currentCall?.cancel()
         setLoading(true)
 
@@ -417,8 +484,15 @@ class LoginActivity : AppCompatActivity() {
                 if (call.isCanceled()) return
                 android.util.Log.e("LoginActivity", "Fallo de red al listar operaciones de supervisión", e)
                 runOnUiThread {
-                    setLoading(false)
-                    salirDeSupervision("No se pudieron obtener las operaciones activas.\nVerifica tu conexión.")
+                    if (searchIfUnreachable) {
+                        searchServerAndRetry(
+                            retry = { fetchOperacionesSupervision(user, searchIfUnreachable = false) },
+                            onNotFound = { salirDeSupervision(it) }
+                        )
+                    } else {
+                        setLoading(false)
+                        salirDeSupervision("No se pudieron obtener las operaciones activas.\nVerifica tu conexión.")
+                    }
                 }
             }
             override fun onResponse(call: Call, response: Response) {
@@ -551,6 +625,25 @@ class LoginActivity : AppCompatActivity() {
         }.start()
     }
 
+    /** Busca la API en la red local en segundo plano y entrega la URL (o null) en el hilo principal. */
+    private fun searchServer(onResult: (String?) -> Unit) {
+        Thread {
+            val found = runCatching { ServerDiscovery.find(ApiConfig.BASE_URL) }.getOrNull()
+            runOnUiThread { if (!isFinishing && !isDestroyed) onResult(found) }
+        }.start()
+    }
+
+    /** Guarda la API encontrada; RTMP/HLS personalizados se conservan, los automáticos siguen a la nueva IP. */
+    private fun saveFoundServer(apiUrl: String) {
+        val oldBase = ApiConfig.BASE_URL
+        val rtmp = ApiConfig.RTMP_PUBLISH_BASE_URL
+            .takeUnless { it == ApiConfig.defaultRtmpPublishBaseUrl(oldBase) }.orEmpty()
+        val hls = ApiConfig.HLS_PLAYBACK_BASE_URL
+            .takeUnless { it == ApiConfig.defaultHlsPlaybackBaseUrl(oldBase) }.orEmpty()
+        ApiConfig.saveServerUrls(this, apiUrl, rtmp, hls)
+        WifiNetworkBinder.refresh()
+    }
+
     private fun showApiAddressDialog() {
         hideKeyboard()
 
@@ -619,11 +712,29 @@ class LoginActivity : AppCompatActivity() {
             .setMessage("Configura la conexión con la API. RTMP y HLS son opcionales.")
             .setView(content)
             .setNegativeButton("Cancelar", null)
+            .setNeutralButton("Buscar", null)
             .setPositiveButton("Guardar", null)
             .create()
 
         dialog.setOnShowListener {
             styleDarkDialog(dialog)
+            // Busca la compu en la red local (sin internet) y llena la dirección de la API.
+            val searchButton = dialog.getButton(AlertDialog.BUTTON_NEUTRAL)
+            searchButton.setOnClickListener {
+                searchButton.isEnabled = false
+                searchButton.text = "Buscando…"
+                inputAddress.error = null
+                searchServer { found ->
+                    searchButton.isEnabled = true
+                    searchButton.text = "Buscar"
+                    if (found != null) {
+                        inputAddress.setText(found)
+                        Toast.makeText(this, "Servidor encontrado: $found. Toca Guardar.", Toast.LENGTH_SHORT).show()
+                    } else {
+                        inputAddress.error = "No se encontró la API en esta red."
+                    }
+                }
+            }
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val urls = try {
                     ApiConfig.saveServerUrls(
@@ -643,6 +754,8 @@ class LoginActivity : AppCompatActivity() {
                 }
 
                 SedamNetworkConfig.save(this, inputSedamUrl.text.toString(), inputSedamSerial.text.toString())
+                WifiNetworkBinder.refresh()
+                loginAttempt++
                 currentCall?.cancel()
                 setLoading(false)
                 tvError.visibility = View.GONE

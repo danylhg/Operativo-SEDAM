@@ -2,6 +2,7 @@ import { dom } from "./historial.dom.js";
 import { configureGoogleLikeCamera } from "../map.camera.js?v=20260723-map-data-safe-zoom";
 import { replayState } from "./historial.state.js";
 import { isTargetPoi } from "./historial.meta.js";
+import { SEDAM_VECTOR_METERS, sedamBillboard, sedamHasVector, sedamLabelOffset, sedamSymbolCanvas, sedamVectorMaterial } from "../sedam.symbols.js";
 
 const API_BASE = localStorage.getItem("API_BASE") || `http://${window.location.hostname}:3001`;
 const SCALE_BY_DIST = new Cesium.NearFarScalar(1e3, 1.0, 2e6, 0.04);
@@ -14,7 +15,6 @@ const DEFAULT_ZONE_CAMERA_HEIGHT = 1000;
 const MIN_CAMERA_DISTANCE = 500;
 const MAX_CAMERA_DISTANCE = 5000000;
 const USER_CAMERA_GRACE_MS = 700;
-const TARGET_HEADING_ARROW_M = 140;
 const GEO_MSG_LABEL_MAX = 48;
 const EARTH_RADIUS_M = 6371008.8;
 
@@ -494,8 +494,10 @@ function buildWaypointEntity(poi, viewer) {
     });
   }
 
+  // Los waypoints se dibujan como en SEDAM Móvil.
   const sidc = pointObjectSidc(poi);
-  const image = (sidc && renderPointObjectSymbol(sidc)) || resolveImage(poi.icono_src || poi.iconSrc);
+  const symbol = sidc ? sedamSymbolCanvas(sidc, 0, 0) : null;
+  const image = symbol || resolveImage(poi.icono_src || poi.iconSrc);
   const color = safeCesiumColor(poi.color, "#FFD700");
   const label = String(poi.nombre || "Waypoint");
 
@@ -503,7 +505,7 @@ function buildWaypointEntity(poi, viewer) {
     show: false,
     name: label,
     position: Cesium.Cartesian3.fromDegrees(lng, lat),
-    billboard: image ? {
+    billboard: symbol ? sedamBillboard(symbol) : image ? {
       image,
       verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
       width: TRACKING_SYMBOL_SIZE,
@@ -519,7 +521,7 @@ function buildWaypointEntity(poi, viewer) {
     label: {
       text: label,
       font: "13px sans-serif",
-      pixelOffset: image ? new Cesium.Cartesian2(0, 15) : new Cesium.Cartesian2(0, -20),
+      pixelOffset: symbol ? sedamLabelOffset() : image ? new Cesium.Cartesian2(0, 15) : new Cesium.Cartesian2(0, -20),
       fillColor: Cesium.Color.WHITE,
       outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE,
@@ -549,12 +551,13 @@ function buildTargetEntities(blanco, viewer, createdMs, hideAt) {
     return destinationPoint(lat, lng, heading, speedKmh / 3.6 * elapsedS);
   };
   const arrowFrom = (point) => {
-    const to = destinationPoint(point.lat, point.lng, heading, TARGET_HEADING_ARROW_M);
+    const to = destinationPoint(point.lat, point.lng, heading, SEDAM_VECTOR_METERS);
     return Cesium.Cartesian3.fromDegreesArrayHeights([point.lng, point.lat, LINE_LIFT_M, to.lng, to.lat, LINE_LIFT_M]);
   };
 
+  // Los blancos se dibujan como en SEDAM Móvil: flecha de milsymbol y línea punteada de 80 m.
   const sidc = pointObjectSidc(blanco) || "SUGP-----------";
-  const image = renderPointObjectSymbol(sidc);
+  const image = sedamSymbolCanvas(sidc, hasHeading ? heading : 0, speedKmh);
   const color = safeCesiumColor(blanco.color, "#FF4D5E");
   const label = String(blanco.nombre || "Blanco");
   const start = Cesium.Cartesian3.fromDegrees(lng, lat);
@@ -564,14 +567,7 @@ function buildTargetEntities(blanco, viewer, createdMs, hideAt) {
     show: false,
     name: label,
     position: start,
-    billboard: image ? {
-      image,
-      verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
-      width: TRACKING_SYMBOL_SIZE,
-      height: TRACKING_SYMBOL_SIZE,
-      disableDepthTestDistance: Number.POSITIVE_INFINITY,
-      scaleByDistance: TRACKING_SYMBOL_SCALE_BY_DIST,
-    } : undefined,
+    billboard: image ? sedamBillboard(image) : undefined,
     point: !image ? {
       pixelSize: 11,
       color,
@@ -580,7 +576,7 @@ function buildTargetEntities(blanco, viewer, createdMs, hideAt) {
     label: {
       text: label,
       font: "13px sans-serif",
-      pixelOffset: new Cesium.Cartesian2(0, 15),
+      pixelOffset: image ? sedamLabelOffset() : new Cesium.Cartesian2(0, 15),
       fillColor: Cesium.Color.WHITE,
       outlineColor: Cesium.Color.BLACK, outlineWidth: 3,
       style: Cesium.LabelStyle.FILL_AND_OUTLINE,
@@ -590,10 +586,10 @@ function buildTargetEntities(blanco, viewer, createdMs, hideAt) {
   });
   const entities = [marker];
 
-  // Flecha de rumbo: extension visual del blanco hacia su direccion de avance.
-  const arrow = hasHeading ? viewer.entities.add({
+  // Vector de rumbo: línea punteada hacia la dirección de avance (solo con rumbo distinto de 0).
+  const arrow = sedamHasVector(sidc, heading) ? viewer.entities.add({
     show: false,
-    polyline: { positions: arrowFrom({ lat, lng }), width: 3, material: color.withAlpha(0.9) },
+    polyline: { positions: arrowFrom({ lat, lng }), width: 2, material: sedamVectorMaterial(sidc) },
   }) : null;
   if (arrow) entities.push(arrow);
 
@@ -618,7 +614,7 @@ function buildTargetEntities(blanco, viewer, createdMs, hideAt) {
       const point = positionAt(ms);
       const current = Cesium.Cartesian3.fromDegrees(point.lng, point.lat);
       marker.position = current;
-      arrow.polyline.positions = arrowFrom(point);
+      if (arrow) arrow.polyline.positions = arrowFrom(point);
       trail.polyline.positions = [trailStart, Cesium.Cartesian3.fromDegrees(point.lng, point.lat, LINE_LIFT_M)];
     });
   }
@@ -649,29 +645,6 @@ function pointObjectSidc(poi) {
   const candidates = [poi.sidc, poi.icono_src, poi.iconSrc].map(value => String(value || ""));
   // Blancos: 15 caracteres ("S" + ...); waypoints: 12 ("G" + afiliacion + "GP" + tipo + "---X").
   return candidates.find(value => /^[SG][A-Z0-9-]{9,14}$/i.test(value)) || null;
-}
-
-const pointSymbolCache = new Map();
-
-// Los waypoints (graficos tacticos "G") se dibujan monocromaticos por
-// identidad, igual que la vista previa del mapa activo; los blancos usan MIL Light.
-function renderPointObjectSymbol(sidc) {
-  if (!sidc || typeof ms === "undefined" || typeof ms.Symbol !== "function") return null;
-  if (pointSymbolCache.has(sidc)) return pointSymbolCache.get(sidc);
-
-  const monoColors = { F: "#F7FAFF", H: "#FF3347", N: "#00F53D", U: "#FFF000" };
-  const options = sidc.charAt(0).toUpperCase() === "G"
-    ? { size: TRACKING_SYMBOL_RENDER_SIZE, monoColor: monoColors[sidc.charAt(1).toUpperCase()] || "#FFF000", fill: false }
-    : { size: TRACKING_SYMBOL_RENDER_SIZE, colorMode: "Light", fill: true };
-
-  let canvas = null;
-  try {
-    canvas = new ms.Symbol(sidc, options).asCanvas();
-  } catch {
-    canvas = null;
-  }
-  pointSymbolCache.set(sidc, canvas);
-  return canvas;
 }
 
 // ── GEO-MSG ───────────────────────────────────────────────

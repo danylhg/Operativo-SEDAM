@@ -7,6 +7,7 @@ import { getCurrentOperation } from "./dashboard.storage.js";
 import { clearPlanningArea, finishPlanningAreaByPoints } from "./dashboard.area.js";
 import { cartesianToLatLng, saveTacticalData } from "./dashboard.persistence.js";
 import { startPencilMode, stopPencilMode, startEraserMode, stopEraserMode, stopAllDrawingModes, pushUndoAction, clearAllDrawings, ensureMapMovementEnabled } from "./dashboard.drawing.js";
+import { SEDAM_SYMBOL_PX, isSedamPointSidc, sedamBillboard, setSedamBillboardImage,sedamHasVector, sedamLabelOffset, sedamPreviewCanvas, sedamSymbolCanvas, sedamVectorMaterial, sedamVectorPositions } from "../sedam.symbols.js";
 
 function getTacticalScaleByDistance() {
   return new Cesium.NearFarScalar(1e3, 1.0, 2e6, 0.04);
@@ -653,73 +654,38 @@ function getMilBillboardSize() {
   return 42;
 }
 
-function createHeadingArrowImage(headingDegrees) {
-  const radians = Cesium.Math.toRadians(headingDegrees);
-  const pointsUpward = true;
-  const startX = 40 + Math.sin(radians) * 19;
-  const startY = 40 - Math.cos(radians) * 19;
-  const elbowY = 40;
-  const length = 39;
-  const tipX = 40 + Math.sin(radians) * length;
-  const tipY = 40 - Math.cos(radians) * length;
-  const headLength = 9;
-  const leftX = tipX - Math.sin(radians - Math.PI / 6) * headLength;
-  const leftY = tipY + Math.cos(radians - Math.PI / 6) * headLength;
-  const rightX = tipX - Math.sin(radians + Math.PI / 6) * headLength;
-  const rightY = tipY + Math.cos(radians + Math.PI / 6) * headLength;
-  const n = (value) => Number(value).toFixed(1);
-  const connector = pointsUpward
-    ? `M${startX} ${startY}L${n(tipX)} ${n(tipY)}`
-    : `M${startX} ${startY}V${elbowY}L${n(tipX)} ${n(tipY)}`;
-  const arrowPath = `${connector}M${n(tipX)} ${n(tipY)}L${n(leftX)} ${n(leftY)}M${n(tipX)} ${n(tipY)}L${n(rightX)} ${n(rightY)}`;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80" viewBox="0 0 80 80"><path d="${arrowPath}" fill="none" stroke="white" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><path d="${arrowPath}" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
-  return { image: `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`, pointsUpward };
-}
-
-// Coloca el nombre del Blanco del lado contrario a la flecha de rumbo para que
-// no se encimen: debajo del símbolo por defecto, y arriba si la flecha apunta al sur.
-function placePoiLabelAwayFromArrow(poiEntity, headingDegrees) {
-  if (!poiEntity?.label || !poiEntity.billboard) return;
-  const hasHeading = headingDegrees !== null && headingDegrees !== undefined && Number.isFinite(Number(headingDegrees));
-  const pointsSouth = hasHeading && Math.cos(Cesium.Math.toRadians(Number(headingDegrees))) < -0.3;
-  const symbolSize = getMilBillboardSize();
-  poiEntity.label.pixelOffset = pointsSouth
-    ? new Cesium.Cartesian2(0, -(symbolSize + 16))
-    : new Cesium.Cartesian2(0, 15);
-}
-
-function syncPoiHeadingArrow(poiEntity, poi = {}, headingDegrees) {
+// Símbolo y rumbo con el aspecto de SEDAM Móvil: la flecha va dentro del símbolo (milsymbol) y los
+// blancos con rumbo llevan además una línea punteada de 80 m que sigue al blanco mientras avanza.
+function syncPoiHeadingArrow(poiEntity, poi = {}, headingDegrees, speedKmh) {
   const viewer = dashboardState.viewer;
   const entityId = String(poiEntity?.id || "");
   if (!viewer || !entityId) return;
+  const sidc = String(poi.sidc || "");
+  const speed = speedKmh ?? poiEntity.properties?.velocidad_kmh?.getValue?.();
+  const image = isSedamPointSidc(sidc) ? sedamSymbolCanvas(sidc, headingDegrees, speed) : null;
+  if (image && poiEntity.billboard) setSedamBillboardImage(poiEntity.billboard, image);
+
   const arrowId = `${entityId}_heading`;
-  let arrow = viewer.entities.getById(arrowId);
-  placePoiLabelAwayFromArrow(poiEntity, headingDegrees);
-  if (headingDegrees === null || headingDegrees === undefined) {
-    if (arrow) viewer.entities.remove(arrow);
-    return;
-  }
-  const arrowGraphic = createHeadingArrowImage(headingDegrees);
-  if (!arrow) {
-    arrow = viewer.entities.add({
-      id: arrowId,
-      name: poiEntity.name,
-      position: new Cesium.CallbackProperty(() => poiEntity.position.getValue(viewer.clock.currentTime), false),
-      billboard: {
-        image: arrowGraphic.image, width: 80, height: 80,
-        verticalOrigin: Cesium.VerticalOrigin.CENTER,
-        pixelOffset: new Cesium.Cartesian2(0, -21),
-        disableDepthTestDistance: Number.POSITIVE_INFINITY,
-        heightReference: Cesium.HeightReference.CLAMP_TO_GROUND
-      },
-      properties: { tacticalType: "poi-heading", id_poi: poi.id_poi ?? null, sidc: poi.sidc ?? null, visibilidad: poi.visibilidad || "PRIVADO", draggable: false, ...creatorProperties(poi) }
-    });
-  } else if (arrow.billboard) {
-    arrow.name = poiEntity.name;
-    arrow.billboard.image = arrowGraphic.image;
-    arrow.billboard.verticalOrigin = Cesium.VerticalOrigin.CENTER;
-    arrow.billboard.pixelOffset = new Cesium.Cartesian2(0, -21);
-  }
+  const previous = viewer.entities.getById(arrowId);
+  if (previous) viewer.entities.remove(previous);
+  if (!sedamHasVector(sidc, headingDegrees)) return;
+  const heading = Number(headingDegrees);
+  viewer.entities.add({
+    id: arrowId,
+    name: poiEntity.name,
+    polyline: {
+      positions: new Cesium.CallbackProperty(() => {
+        const position = poiEntity.position?.getValue(viewer.clock.currentTime);
+        if (!position) return [];
+        const carto = Cesium.Cartographic.fromCartesian(position);
+        return sedamVectorPositions(Cesium.Math.toDegrees(carto.latitude), Cesium.Math.toDegrees(carto.longitude), heading);
+      }, false),
+      width: 2,
+      material: sedamVectorMaterial(sidc),
+      clampToGround: true
+    },
+    properties: { tacticalType: "poi-heading", id_poi: poi.id_poi ?? null, sidc: poi.sidc ?? null, visibilidad: poi.visibilidad || "PRIVADO", draggable: false, ...creatorProperties(poi) }
+  });
 }
 
 function normalizeNumericInput(value, fallback = null) {
@@ -986,19 +952,14 @@ function buildPoiEntity(poi, tacticalType = "poi") {
   // Blancos comienzan con S y waypoints con G. Ambos son SIDC MIL válidos.
   const iconSidc = String(poi.icono_src || poi.iconSrc || "");
   const sidc = poi.sidc || (/^[SG]/.test(iconSidc) ? iconSidc : null);
-  // Al crear un Waypoint/Blanco conservamos el PNG generado en la vista
-  // previa. Es la fuente de verdad visual para el primer render en mapa.
   const previewImage = poi.previewImage || poi.preview_image || null;
   let iconSrc = previewImage || resolvePoiImage(poi.icono_src || poi.iconSrc || poi.image);
+  const speedKmh = normalizeNumericInput(poi.velocidad_kmh ?? poi.velocidad ?? poi.speed, 0);
+  const headingDegrees = normalizeHeading(poi.rumbo_grados ?? poi.rumbo ?? poi.headingDegrees ?? poi.heading);
 
-  // Si hay SIDC, generamos el icono dinámicamente con milsymbol
-  if (sidc && !previewImage) {
-    // Los waypoints usan el mismo trazo monocromático por identidad que la
-    // vista previa; así no cambia su figura ni su color al ponerlos en mapa.
-    iconSrc = (sidc.charAt(0) === "G"
-      ? renderPointObjectPreviewImage(sidc)
-      : renderMilSymbolImage(sidc, 200)) || iconSrc;
-  }
+  // Waypoints y blancos se dibujan como en SEDAM Móvil (con su rumbo y velocidad).
+  const sedamStyle = isSedamPointSidc(sidc);
+  if (sedamStyle) iconSrc = sedamSymbolCanvas(sidc, headingDegrees, speedKmh) || iconSrc;
 
   const tipo_poi_raw = (poi.tipo_poi || poi.tipoPoi || "").toUpperCase();
   const isMil = tipo_poi_raw === "MIL" || !!sidc;
@@ -1010,18 +971,21 @@ function buildPoiEntity(poi, tacticalType = "poi") {
   const cesiumColor = Cesium.Color.fromCssColorString(hexColor);
   const label = getPoiDisplayLabel(poi);
   const entityId = poi.id_poi ? `poi_${poi.id_poi}` : undefined;
-  const speedKmh = normalizeNumericInput(poi.velocidad_kmh ?? poi.velocidad ?? poi.speed, 0);
-  const headingDegrees = normalizeHeading(poi.rumbo_grados ?? poi.rumbo ?? poi.headingDegrees ?? poi.heading);
 
   const existingEntity = entityId && viewer.entities.getById(entityId);
   if (existingEntity) {
     // El evento socket puede crear la entidad antes de que POST responda. En
-    // ese caso sustituimos su icono con el mismo canvas usado por la vista
-    // previa, en lugar de conservar el símbolo genérico recibido primero.
+    // ese caso sustituimos su icono, en lugar de conservar el símbolo genérico recibido primero.
     if (iconSrc && existingEntity.billboard) {
       existingEntity.billboard.image = iconSrc;
-      existingEntity.billboard.width = isMil ? getMilBillboardSize() : undefined;
-      existingEntity.billboard.height = isMil ? getMilBillboardSize() : undefined;
+      if (sedamStyle) {
+        setSedamBillboardImage(existingEntity.billboard, iconSrc);
+        existingEntity.billboard.verticalOrigin = Cesium.VerticalOrigin.CENTER;
+        if (existingEntity.label) existingEntity.label.pixelOffset = sedamLabelOffset();
+      } else {
+        existingEntity.billboard.width = isMil ? getMilBillboardSize() : undefined;
+        existingEntity.billboard.height = isMil ? getMilBillboardSize() : undefined;
+      }
       if (existingEntity.properties?.sidc?.setValue) existingEntity.properties.sidc.setValue(sidc);
     }
     return null;
@@ -1032,14 +996,14 @@ function buildPoiEntity(poi, tacticalType = "poi") {
     id: entityId,
     name: label,
     position: movementPosition,
-    billboard: iconSrc ? {
+    billboard: iconSrc ? (sedamStyle ? sedamBillboard(iconSrc) : {
       image: iconSrc,
       verticalOrigin: Cesium.VerticalOrigin.BOTTOM,
       heightReference: Cesium.HeightReference.CLAMP_TO_GROUND,
       width: isMil ? getMilBillboardSize() : undefined,
       height: isMil ? getMilBillboardSize() : undefined,
       scale: isMil ? 1 : Number(poi.scale || 1.0)
-    } : undefined,
+    }) : undefined,
     point: !iconSrc ? {
       pixelSize: 10,
       color: cesiumColor,
@@ -1050,7 +1014,7 @@ function buildPoiEntity(poi, tacticalType = "poi") {
     label: label ? {
       text: label,
       font: "14px sans-serif",
-      pixelOffset: iconSrc ? new Cesium.Cartesian2(0, 15) : new Cesium.Cartesian2(0, -20),
+      pixelOffset: !iconSrc ? new Cesium.Cartesian2(0, -20) : sedamStyle ? sedamLabelOffset() : new Cesium.Cartesian2(0, 15),
       fillColor: Cesium.Color.WHITE,
       outlineColor: Cesium.Color.BLACK,
       outlineWidth: 3,
@@ -1071,7 +1035,7 @@ function buildPoiEntity(poi, tacticalType = "poi") {
       ...creatorProperties(poi)
     }
   });
-  if (String(sidc || "").startsWith("S")) syncPoiHeadingArrow(poiEntity, { ...poi, sidc }, headingDegrees);
+  if (sedamStyle) syncPoiHeadingArrow(poiEntity, { ...poi, sidc }, headingDegrees, speedKmh);
   if (isMil) setPoiMotion(poiEntity, lat, lng, speedKmh, headingDegrees);
   return poiEntity;
 }
@@ -1971,20 +1935,9 @@ function getPointObjectSidc() {
     : `G${pointObjectDraft.affiliation}GP${pointObjectDraft.kind}---X`;
 }
 
-// Mismas reglas de color que usa el selector de Android: los waypoints se
-// dibujan en monocromo por identidad y los blancos usan el tema MIL Light.
+// Igual que la vista previa de SEDAM Móvil (y el selector de Android).
 function renderPointObjectPreviewImage(sidc) {
-  if (!sidc || typeof ms === "undefined" || typeof ms.Symbol !== "function") return null;
-  const waypointColors = { F: "#F7FAFF", H: "#FF3347", N: "#00F53D", U: "#FFF000" };
-  const options = sidc.charAt(0) === "G"
-    ? { size: 190, monoColor: waypointColors[sidc.charAt(1)] || "#FFF000", fill: false }
-    : { size: 190, colorMode: "Light", fill: true };
-  try {
-    return new ms.Symbol(sidc, options).asCanvas();
-  } catch (err) {
-    console.warn("[MIL] No se pudo generar la vista previa:", err);
-    return null;
-  }
+  return sedamPreviewCanvas(sidc, 190);
 }
 
 function updatePointObjectPreview() {
@@ -2110,7 +2063,6 @@ async function savePointObjectEdit() {
   if (!res.ok || !data?.ok) throw new Error(data?.mensaje || "No se pudo actualizar el objeto.");
   entity.name = name;
   if (entity.label) entity.label.text = name;
-  if (entity.billboard) entity.billboard.image = pointObjectDraft.previewImage;
   entity.properties.sidc?.setValue?.(sidc);
   entity.properties.rumbo_grados?.setValue?.(body.rumbo_grados ?? null);
   entity.properties.velocidad_kmh?.setValue?.(body.velocidad_kmh ?? null);
@@ -2119,9 +2071,10 @@ async function savePointObjectEdit() {
     if (coords) {
       entity.position = Cesium.Cartesian3.fromDegrees(coords.lng, coords.lat);
       setPoiMotion(entity, coords.lat, coords.lng, body.velocidad_kmh, body.rumbo_grados);
-      syncPoiHeadingArrow(entity, { id_poi: poiId, sidc, visibilidad: entity.properties?.visibilidad?.getValue?.() ?? "PRIVADO" }, body.rumbo_grados);
     }
   }
+  // Redibuja el símbolo y el rumbo como SEDAM (también quita el vector si dejó de ser blanco).
+  syncPoiHeadingArrow(entity, { id_poi: poiId, sidc, visibilidad: entity.properties?.visibilidad?.getValue?.() ?? "PRIVADO" }, body.rumbo_grados ?? null, body.velocidad_kmh ?? 0);
   return true;
 }
 
@@ -3009,7 +2962,7 @@ function applyPoiUpdateToEntity(entity, poi) {
   entity.properties?.rumbo_grados?.setValue?.(headingDegrees);
   setPoiMotion(entity, lat, lng, speedKmh, headingDegrees, savedLat, savedLng);
   const sidc = poi.sidc ?? entity.properties?.sidc?.getValue?.() ?? entity.properties?.sidc;
-  if (String(sidc || "").startsWith("S")) syncPoiHeadingArrow(entity, { ...poi, sidc }, headingDegrees);
+  if (isSedamPointSidc(sidc)) syncPoiHeadingArrow(entity, { ...poi, sidc }, headingDegrees, speedKmh);
 }
 
 function applyStructureUpdateToEntity(entity, estructura) {

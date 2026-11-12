@@ -24,7 +24,7 @@ import java.io.IOException
 import java.net.URLEncoder
 
 class WearApiClient(
-    private val http: OkHttpClient = OkHttpClient()
+    private val http: OkHttpClient = WearOfflineNetwork.client
 ) {
     data class LoginResult(val user: WearUser, val token: String)
     data class ResourceSummary(

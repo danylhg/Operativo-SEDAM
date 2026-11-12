@@ -6,6 +6,7 @@ import com.operaciones.operaciones_android.wear.data.WearOperation
 import com.operaciones.operaciones_android.wear.data.WearOperationStatus
 import com.operaciones.operaciones_android.wear.data.WearUser
 import com.operaciones.operaciones_android.wear.data.WearUserRole
+import com.operaciones.operaciones_android.wear.network.WearOfflineNetwork
 import org.json.JSONObject
 
 object WearSession {
@@ -112,6 +113,7 @@ object WearSession {
 
     fun clear(context: Context) {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().apply()
+        WearOfflineNetwork.clearSessionData()
     }
 
     private fun isTokenValid(token: String): Boolean {

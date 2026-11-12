@@ -2,20 +2,26 @@ import fs from "fs";
 import net from "net";
 import path from "path";
 import { fileURLToPath } from "url";
+import { pool } from "../db.js";
+import { emitChatMessage } from "../sockets/index.js";
+import { setSedamChatHandler } from "./sedamChat.service.js";
 import { connectSedamSocket } from "./sedamSocket.service.js";
 
 /**
  * Bridge SEDAM: recibe las tramas de texto del sistema de enlace de datos (SEDAM) por TCP
  * o por el socket de SEDAM Móvil, las interpreta y las reparte por Socket.IO a la app móvil y al dashboard.
- * Esta API solo escucha: nunca escribe tramas en la red SEDAM.
+ * Por el Bridge TCP esta API solo escucha. Por el socket de SEDAM Móvil transmite los waypoints y
+ * blancos públicos (sedamPublisher) y lo que se escribe en el chat de la operación (sedamChat.service):
+ * el chat General va al canal general de SEDAM y cada otro chat sale con su propio id (722–799).
+ * Lo que SEDAM manda al canal general (o en privado a nuestra serie) entra al chat General.
  *
  * Trama:  SESION[:]TIPO,campo1,campo2,...[:]TIPO,...
  *   OWNPOS,id,lat,lon,alt,rumbo,velocidad
  *   RADIOPOS,id,lat,lon,rumbo,velocidad,proveedor,fecha
  *   TRACKPOS,id_origen,serie,sidc,nombre,lat,lon,alt,rumbo,velocidad   (lat=0,lon=0 → borrar)
- *   WAYPOINTPOS,id_waypoint,id_dueño,sidc,nombre,lat,lon,alt   (sidc=REMOVE → borrar)
+ *   WAYPOINTPOS,id_dueño,num,sidc,nombre,lat,lon,alt   (sidc=REMOVE → borrar)
  *   ID_ALIAS,id,alias
- *   MSGTXT,de,para,texto   (para=ALL → general)
+ *   MSGTXT,de,para,texto   (para=ALL o 0 → general)
  *   MSGGEOCHAT,de,lat,lon,texto
  *   MSGPANIC,id,ON|OFF
  *   SESSION_OUT,id
@@ -51,6 +57,14 @@ const SESSION_OUT_GRACE_MS = 10_000;
 const PARTIAL_FLUSH_MS = 300;
 const STATE_SAVE_MS = 10_000;
 const MAX_MESSAGES = 200;
+const MAX_MESSAGE_LENGTH = 500;
+// Cada unidad SEDAM firma en el chat de la operación con un usuario de sistema (inactivo, no puede
+// iniciar sesión) cuyo nombre es su alias: "sedam_726" → "Hanger".
+const SEDAM_CHAT_USERNAME_PREFIX = "sedam_";
+// Un mensaje igual (de, para, texto) dentro de esta ventana es el mismo: eco del Bridge o del historial.
+// Corta a propósito: una unidad que repite el mismo texto un par de minutos después ("Recibido")
+// manda un mensaje nuevo y debe llegar.
+const SAME_MESSAGE_WINDOW_MS = 10_000;
 const MAX_HIDDEN = 2_000;
 const MAX_SESSION_LENGTH = 80;
 const API_DIR = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,6 +81,74 @@ const num = (value) => {
   const parsed = Number.parseFloat(String(value ?? "").trim());
   return Number.isFinite(parsed) ? parsed : null;
 };
+
+// Parte numérica sin ceros a la izquierda: el Bridge rebota "001" como "1" y deben ser el mismo
+// objeto (igual que objectKey() de SEDAM Móvil).
+const objectPart = (value) => {
+  const text = String(value ?? "").trim();
+  return /^\d+$/.test(text) ? String(Number.parseInt(text, 10)) : text;
+};
+
+// Id de unidad tal como lo usa SEDAM: algunos radios lo mandan como "726.0".
+const unitId = (value) => {
+  const text = String(value ?? "").trim();
+  return /^\d+(?:\.0+)?$/.test(text) ? String(Number.parseInt(text, 10)) : text;
+};
+
+// Como sanitize() de SEDAM Móvil: sin separadores de sesión ni comas (rompen la trama) ni saltos de línea.
+const cleanMessageText = (value) => String(value ?? "")
+  .replace(/\[:\]/g, "")
+  .replace(/,/g, ";")
+  .replace(/\s*[\r\n]+\s*/g, " ")
+  .trim()
+  .slice(0, MAX_MESSAGE_LENGTH);
+
+const sameMessage = (a, b) =>
+  a.type === "message" && a.from === b.from && a.to === b.to && a.text === b.text &&
+  Math.abs((a.ts || 0) - (b.ts || 0)) < SAME_MESSAGE_WINDOW_MS;
+
+/** Nombre corto del operador ("Juan Pérez") para firmar en SEDAM lo que escribe en el chat. */
+function shortName(fullName) {
+  const words = String(fullName || "").trim().split(/\s+/).filter(Boolean);
+  return words.length > 2 ? `${words[0]} ${words[words.length - 2]}` : words.join(" ");
+}
+
+// Ids SEDAM de los chats de la operación (los mismos de SedamMovilChatIds en Android). El chat
+// General es el canal general de SEDAM; los demás se ven en SEDAM como una unidad con su propio id.
+const CHAT_BASE_IDS = {
+  VEHICULO: { id: "722", label: "Vehículo" },
+  FLOTILLA: { id: "723", label: "Flotilla" },
+  GRUPO: { id: "724", label: "Grupo" },
+  CETS: { id: "725", label: "Todos los CET" },
+  CET: { id: "726", label: "CET" },
+  CELL: { id: "727", label: "Cell" },
+  CUT: { id: "728", label: "CUT" },
+};
+// Cada conversación concreta (un CET, un vehículo, una flotilla...) recibe un id propio de este rango.
+const FIRST_CONVERSATION_ID = 729;
+const LAST_CONVERSATION_ID = 799;
+
+/** Tipo de chat de un mensaje de la operación: null = General; si no, { type, key, label }. */
+function chatChannelOf(message) {
+  const destinoTipo = String(message?.destino_tipo || "").trim().toUpperCase();
+  const destinatario = String(message?.destinatario_rol || "GLOBAL").trim().toUpperCase();
+  const destinoId = String(message?.destino_id ?? "").trim();
+  const destinoLabel = String(message?.destino_label ?? "").trim();
+  if (!destinoTipo || destinoTipo === "GLOBAL" || destinoTipo === "UBICACION") {
+    if (destinatario === "CET") return { type: "CETS" };
+    if (destinatario === "CUT") return { type: "CUT" };
+    return null;
+  }
+  if (destinoTipo === "CETS") return { type: "CETS" };
+  if (destinoTipo === "CUTS") return { type: "CUT" };
+  // El chat de vehículo manda la lista de ocupantes: la conversación es el vehículo (su nombre).
+  if (destinoTipo === "CELL_LIST") return { type: "VEHICULO", key: destinoLabel || destinoId, label: destinoLabel };
+  if (CHAT_BASE_IDS[destinoTipo]) {
+    const key = destinoId && destinoId !== "ALL" ? destinoId : "";
+    return { type: destinoTipo, key, label: destinoLabel };
+  }
+  return null;
+}
 
 /** Convierte un mensaje útil (sin sesión) en un evento normalizado, o null si no interesa. */
 export function parseBridgeMessage(session, message) {
@@ -87,8 +169,8 @@ export function parseBridgeMessage(session, message) {
       return { type: "unit", session, id: `R${id}`, name: `Radio ${id}`, lat, lon, course: num(fields[4]), speed: num(fields[5]) };
     }
     case "TRACKPOS": {
-      const unit = fields[1]?.trim();
-      const serial = fields[2]?.trim();
+      const unit = objectPart(fields[1]);
+      const serial = objectPart(fields[2]);
       if (!unit || !serial) return null;
       const key = `T${unit}-${serial}`;
       const lat = num(fields[5]) ?? 0;
@@ -100,9 +182,9 @@ export function parseBridgeMessage(session, message) {
       };
     }
     case "WAYPOINTPOS": {
-      // Igual que la app y la web de SEDAM: primero el id del waypoint y después el del dueño.
-      const waypoint = fields[1]?.trim();
-      const owner = fields[2]?.trim();
+      // Igual que SEDAM Móvil: primero el dueño y después el número del waypoint (como TRACKPOS).
+      const owner = objectPart(fields[1]);
+      const waypoint = objectPart(fields[2]);
       if (!waypoint || !owner) return null;
       const key = `W${owner}-${waypoint}`;
       if (fields[3]?.trim().toUpperCase() === "REMOVE") return { type: "gone", session, id: key, owner };
@@ -118,10 +200,11 @@ export function parseBridgeMessage(session, message) {
       return id && alias ? { type: "alias", session, id, alias } : null;
     }
     case "MSGTXT": {
-      const from = fields[1]?.trim();
-      const to = fields[2]?.trim();
+      const from = unitId(fields[1]);
+      const to = unitId(fields[2]);
       const text = fields.slice(3).join(",").trim();
-      return from && text ? { type: "message", session, from, to: to || "ALL", text } : null;
+      // El hardware Bittium usa "0" para el canal general; los celulares y el web, "ALL".
+      return from && text ? { type: "message", session, from, to: !to || to === "0" ? "ALL" : to, text } : null;
     }
     case "MSGGEOCHAT": {
       const from = fields[1]?.trim();
@@ -264,6 +347,7 @@ export function startSedamBridge({ io, env = process.env, log = console }) {
   const messages = [];
   const goneTimers = new Map();
   const hidden = new Set(); // ids de blancos/waypoints ajenos que el operador borró
+  const chatIds = new Map(); // "TIPO:conversación" → id SEDAM (729–799), estable entre reinicios
 
   const stateSetting = env.SEDAM_STATE_FILE ?? "storage/sedam/estado.json";
   const stateFile = stateSetting ? path.resolve(API_DIR, stateSetting) : null;
@@ -275,6 +359,7 @@ export function startSedamBridge({ io, env = process.env, log = console }) {
       Object.entries(saved.aliases || {}).forEach(([id, alias]) => aliases.set(id, alias));
       (saved.messages || []).slice(-MAX_MESSAGES).forEach((msg) => messages.push(msg));
       (saved.hidden || []).forEach((id) => hidden.add(id));
+      Object.entries(saved.chatIds || {}).forEach(([key, id]) => chatIds.set(key, String(id)));
       hidden.forEach((id) => units.delete(id));
       log.log(`[BRIDGE SEDAM] Estado anterior cargado: ${units.size} unidades/objetos, ${aliases.size} alias.`);
     } catch (err) {
@@ -284,7 +369,7 @@ export function startSedamBridge({ io, env = process.env, log = console }) {
   const saveState = () => {
     if (!stateFile || !stateDirty) return;
     stateDirty = false;
-    const data = JSON.stringify({ units: [...units.values()], aliases: Object.fromEntries(aliases), messages, hidden: [...hidden] });
+    const data = JSON.stringify({ units: [...units.values()], aliases: Object.fromEntries(aliases), messages, hidden: [...hidden], chatIds: Object.fromEntries(chatIds) });
     fs.mkdir(path.dirname(stateFile), { recursive: true }, () => {
       fs.writeFile(`${stateFile}.tmp`, data, (err) => {
         if (err) return log.warn(`[BRIDGE SEDAM] No se pudo guardar el estado: ${err.message}`);
@@ -333,9 +418,12 @@ export function startSedamBridge({ io, env = process.env, log = console }) {
       if (event.active) panics.add(event.id);
       else panics.delete(event.id);
     } else if (event.type === "message" || event.type === "geochat") {
-      event.ts = Date.now();
+      event.ts = event.ts || Date.now();
+      // Lo que mandamos ya está en la lista: SEDAM puede regresarlo por el Bridge.
+      if (event.type === "message" && messages.some((msg) => sameMessage(msg, event))) return;
       messages.push(event);
       if (messages.length > MAX_MESSAGES) messages.shift();
+      if (event.type === "message") deliverToOperationChat(event);
     } else if (event.type === "gone") {
       if (event.grace) {
         // SESSION_OUT: se da un margen antes de olvidar la unidad, como hace el dashboard.
@@ -455,6 +543,38 @@ export function startSedamBridge({ io, env = process.env, log = console }) {
         reader.push(text);
         reader.flush();
       },
+      // Nuestro id en SEDAM: los clientes lo usan para distinguir los mensajes propios y los privados.
+      onIdentity: ({ id }) => {
+        // Conexión nueva: los alias de los chats se vuelven a anunciar con el siguiente mensaje.
+        chatAliasSent.clear();
+        status.socket = { ...status.socket, id };
+        emitStatus();
+      },
+      // Historial del servidor (general + privados con nosotros): se agrega lo que falte, en orden.
+      onHistory: (history) => {
+        const session = sedamSocket?.identity()?.session || "";
+        let added = 0;
+        history.forEach((raw) => {
+          const to = unitId(raw?.to);
+          const msg = {
+            type: "message",
+            session,
+            // El historial trae los ids como "727.0".
+            from: unitId(raw?.from),
+            to: !to || to === "0" ? "ALL" : to,
+            text: String(raw?.text ?? "").trim(),
+            ts: Number(raw?.ts) || Date.now(),
+          };
+          if (!msg.from || !msg.text || messages.some((known) => sameMessage(known, msg))) return;
+          messages.push(msg);
+          added += 1;
+        });
+        if (!added) return;
+        messages.sort((a, b) => a.ts - b.ts);
+        messages.splice(0, Math.max(0, messages.length - MAX_MESSAGES));
+        stateDirty = true;
+        io.emit(SEDAM_BRIDGE_EVENT, { type: "messages", messages });
+      },
       onStatus: ({ connected, online, error }) => {
         // Fuera de la red SEDAM falla cada reintento: se avisa una vez por cada error distinto.
         if (error && error !== lastError) {
@@ -468,6 +588,149 @@ export function startSedamBridge({ io, env = process.env, log = console }) {
         emitStatus();
       },
     });
+    setSedamChatHandler(forwardChat);
+  }
+
+  // ── Chat de la operación ↔ chat SEDAM ──────────────────────────────────────
+
+  // id SEDAM de un chat → alias ya anunciado en esta conexión
+  const chatAliasSent = new Map();
+  const sedamChatUsers = new Map(); // id SEDAM → { userId, name }
+
+  function unitName(id) {
+    if (id === "HQ") return "Puesto de Mando";
+    return aliases.get(id) || catalog[id]?.name || units.get(id)?.name || id;
+  }
+
+  /** Id SEDAM de un chat y el alias con el que se ve en SEDAM. */
+  function sedamChatIdFor(channel) {
+    const base = CHAT_BASE_IDS[channel.type];
+    if (!channel.key) return { id: base.id, alias: base.label };
+    const key = `${channel.type}:${channel.key}`;
+    let id = chatIds.get(key);
+    if (!id) {
+      const used = new Set([...chatIds.values(), ...units.keys(), String(sedamSocket?.identity()?.id ?? "")]);
+      for (let n = FIRST_CONVERSATION_ID; n <= LAST_CONVERSATION_ID && !id; n += 1) {
+        if (!used.has(String(n))) id = String(n);
+      }
+      // Sin ids libres la conversación sale con el id de su tipo.
+      if (!id) return { id: base.id, alias: base.label };
+      chatIds.set(key, id);
+      stateDirty = true;
+    }
+    return { id, alias: `${base.label} ${channel.label || channel.key}` };
+  }
+
+  /**
+   * Mensaje nuevo del chat de la operación. El General sale al canal general de SEDAM desde nuestra
+   * serie; cualquier otro chat sale como privado desde su propio id a cada unidad SEDAM de la sesión,
+   * que lo ve como una conversación aparte con ese alias. Va firmado con el nombre del operador.
+   */
+  function forwardChat(message) {
+    const identity = sedamSocket?.identity();
+    if (!identity) {
+      log.warn(`[CHAT SEDAM] Sin conexión con SEDAM: el mensaje ${message.id_mensaje} no se transmitió.`);
+      return;
+    }
+    const content = String(message.contenido || "").trim() ||
+      (message.attachment_kind ? "📎 Archivo adjunto (ver en Operaciones)" : "");
+    if (!content) return;
+    const author = cleanMessageText(shortName(message.autor_nombre)).slice(0, 40);
+    const channel = chatChannelOf(message);
+
+    if (!channel) {
+      // En el General el nombre del operador va como alias de nuestra serie: SEDAM muestra
+      // "Daniela Hernandez" como remitente en lugar del id, y el texto sale limpio.
+      const text = cleanMessageText(content);
+      // Se anuncia antes de cada mensaje (es una trama corta): así lo ven también los celulares que
+      // se conectaron después. Va también como "727.0" porque SEDAM Móvil recibe así los remitentes
+      // del historial y con "727" no encuentra el alias.
+      if (author) {
+        sedamSocket.send("ID_ALIAS", `ID_ALIAS,${identity.id},${author}`);
+        if (/^\d+$/.test(identity.id)) sedamSocket.send("ID_ALIAS", `ID_ALIAS,${identity.id}.0,${author}`);
+      }
+      sedamSocket.send("MSGTXT", `MSGTXT,${identity.id},ALL,${text}`);
+      // Queda en la lista de mensajes SEDAM (y evita repetirlo si SEDAM lo regresa por el Bridge).
+      publish({ type: "message", session: identity.session, from: identity.id, to: "ALL", text, ts: Date.now() });
+      return;
+    }
+
+    // Los demás chats salen con el alias de la conversación ("CET Alfa"): ahí el nombre del
+    // operador va dentro del texto para saber quién escribió.
+    const text = cleanMessageText(author ? `${author}: ${content}` : content);
+    const { id, alias } = sedamChatIdFor(channel);
+    // Ese id lo trae una unidad real (o nuestra serie): mandar con él sería hacerse pasar por ella.
+    if (id === identity.id || units.has(id)) {
+      log.warn(`[CHAT SEDAM] No se transmitió el chat ${alias}: su id ${id} es de una unidad SEDAM real.`);
+      return;
+    }
+    const cleanAlias = cleanMessageText(alias).slice(0, 40);
+    if (chatAliasSent.get(id) !== cleanAlias) {
+      sedamSocket.send("ID_ALIAS", `ID_ALIAS,${id},${cleanAlias}`);
+      chatAliasSent.set(id, cleanAlias);
+    }
+    const recipients = [...units.keys()].filter((key) => /^\d+$/.test(key) && key !== identity.id && key !== id);
+    recipients.forEach((to) => sedamSocket.send("MSGTXT", `MSGTXT,${id},${to},${text}`));
+    log.log(`[CHAT SEDAM] ${cleanAlias} (id ${id}) → ${recipients.length} unidades SEDAM`);
+  }
+
+  /**
+   * Autor en el chat de la operación de lo que manda una unidad SEDAM: un usuario de sistema
+   * inactivo por unidad, con su alias como nombre (se actualiza si cambia el alias).
+   */
+  async function sedamChatAuthor(from) {
+    const name = String(unitName(from)).trim().slice(0, 50) || String(from);
+    const cached = sedamChatUsers.get(from);
+    if (cached && cached.name === name) return cached.userId;
+    // autor_nombre es nombre || ' ' || apellido: el alias completo va en nombre.
+    const { rows } = await pool.query(
+      `INSERT INTO usuario (rol, nombre, apellido, username, password_hash, activo)
+       VALUES ('ADMIN', $1, '', $2, '!', FALSE)
+       ON CONFLICT (username) DO UPDATE SET nombre = EXCLUDED.nombre, apellido = ''
+       RETURNING id_usuario`,
+      [name, `${SEDAM_CHAT_USERNAME_PREFIX}${from}`]
+    );
+    const userId = rows[0]?.id_usuario ?? null;
+    if (userId) sedamChatUsers.set(from, { userId, name });
+    return userId;
+  }
+
+  /** Lo que SEDAM manda al canal general (o en privado a nuestra serie) entra al chat General. */
+  async function deliverToOperationChat(event) {
+    const self = sedamSocket?.identity()?.id ?? status.socket?.id;
+    const from = String(event.from);
+    // Lo que mandamos nosotros ya está en el chat.
+    if (!event.text || !self || from === String(self)) return;
+    const general = event.to === "ALL";
+    if (!general && String(event.to) !== String(self)) return;
+    const contenido = general ? event.text : `🔒 Privado: ${event.text}`;
+    try {
+      const authorId = await sedamChatAuthor(from);
+      if (!authorId) return;
+      const { rows: chats } = await pool.query(
+        `SELECT co.id_chat, co.id_operacion
+           FROM chat_operacion co
+           JOIN operacion o ON o.id_operacion = co.id_operacion
+          WHERE co.activo = TRUE AND o.estado = 'ACTIVA'`
+      );
+      for (const chat of chats) {
+        const { rows: participant } = await pool.query(
+          `INSERT INTO participante_chat (id_chat, tipo, id_usuario) VALUES ($1, 'USUARIO', $2)
+           ON CONFLICT (id_chat, id_usuario) DO UPDATE SET id_usuario = EXCLUDED.id_usuario
+           RETURNING id_participante`,
+          [chat.id_chat, authorId]
+        );
+        const { rows: inserted } = await pool.query(
+          `INSERT INTO mensaje_chat (id_chat, id_participante, contenido, tipo_mensaje, destinatario_rol)
+           VALUES ($1, $2, $3, 'NORMAL', 'GLOBAL') RETURNING id_mensaje`,
+          [chat.id_chat, participant[0].id_participante, contenido]
+        );
+        const { rows: feed } = await pool.query("SELECT * FROM v_chat_feed WHERE id_mensaje = $1", [inserted[0].id_mensaje]);
+        if (feed[0]) await emitChatMessage(io, chat.id_operacion, { ...feed[0], autor_rol: "ADMIN" });
+      }
+    } catch (err) {
+      log.warn(`[CHAT SEDAM] No se pudo guardar en el chat un mensaje de ${from}: ${err.message}`);
+    }
   }
 
   return {
@@ -475,6 +738,7 @@ export function startSedamBridge({ io, env = process.env, log = console }) {
     sedam: sedamSocket,
     stop() {
       stopped = true;
+      setSedamChatHandler(null);
       goneTimers.forEach(clearTimeout);
       clearInterval(saveTimer);
       saveState();
