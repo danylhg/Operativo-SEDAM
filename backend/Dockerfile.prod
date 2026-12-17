@@ -1,0 +1,37 @@
+# Imagen de producción. Se copia solo lo que la aplicación usa (lista explícita): sin datos de
+# demostración (seed/, uploads/), pruebas, grabaciones, llaves ni archivos .env.
+FROM node:24-alpine AS deps
+WORKDIR /app/api
+COPY backend/package.json backend/package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+
+FROM node:24-alpine
+# ffmpeg convierte a MP4 las grabaciones de video que llegan en WebM.
+RUN apk add --no-cache ffmpeg
+ENV NODE_ENV=production
+WORKDIR /app/api
+
+COPY --from=deps /app/api/node_modules ./node_modules
+COPY pagina-web/*.html /app/pagina-web/
+COPY pagina-web/css /app/pagina-web/css
+COPY pagina-web/js /app/pagina-web/js
+COPY pagina-web/img /app/pagina-web/img
+COPY pagina-web/vendor /app/pagina-web/vendor
+
+COPY backend/package.json backend/app.js backend/server.js backend/db.js ./
+COPY backend/config ./config
+COPY backend/controllers ./controllers
+COPY backend/middlewares ./middlewares
+COPY backend/routes ./routes
+COPY backend/services ./services
+COPY backend/sockets ./sockets
+COPY backend/utils ./utils
+COPY backend/data ./data
+COPY backend/scripts/crear-admin.js ./scripts/crear-admin.js
+
+# El volumen nuevo hereda este dueño; el proceso no corre como root.
+RUN mkdir -p storage/chat storage/streams storage/tiles storage/sedam && chown -R node:node storage
+USER node
+
+EXPOSE 3001 5910
+CMD ["node", "server.js"]

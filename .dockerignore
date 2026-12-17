@@ -1,0 +1,10 @@
+# El contexto es la raíz del proyecto: solo entran el backend y la página web.
+*
+!backend
+!pagina-web
+**/node_modules
+**/.env
+**/.env.*
+backend/storage
+backend/runtime
+backend/*.log

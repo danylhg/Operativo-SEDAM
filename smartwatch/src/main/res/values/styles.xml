@@ -1,0 +1,14 @@
+<resources>
+    <style name="Theme.SedamWear" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/sedam_bg</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">@color/sedam_primary</item>
+        <item name="android:navigationBarColor">@color/sedam_bg</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+
+    <!-- Pantalla principal: el deslizar a la derecha lo maneja la app (pestaña → menú → salir). -->
+    <style name="Theme.SedamWear.Main">
+        <item name="android:windowSwipeToDismiss">false</item>
+    </style>
+</resources>

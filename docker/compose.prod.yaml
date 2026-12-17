@@ -1,0 +1,107 @@
+# Producción: base vacía (solo el esquema), volúmenes propios, sin datos de demostración.
+#   docker compose --env-file .env.prod -f compose.prod.yaml up -d --build
+# Es independiente del entorno de desarrollo (compose.yaml, proyecto "operaciones"): otros
+# contenedores y otros volúmenes. Ver "Producción" en documentacion/DOCKER.md.
+name: operaciones-prod
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "5"
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-bdsedam}
+      POSTGRES_USER: ${POSTGRES_USER:-operaciones}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env.prod}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      # Solo se ejecuta cuando el volumen está vacío: crea tablas, vistas y triggers, sin registros.
+      - ./postgres/init:/docker-entrypoint-initdb.d:ro
+      - ../certs/postgres.key:/certs/postgres.key:ro
+      - ../certs/postgres.crt:/certs/postgres.crt:ro
+      - ./postgres/pg_hba.conf:/tls-config/pg_hba.conf:ro
+    # Igual que en compose.yaml: PostgreSQL exige una llave propia y no legible por otros.
+    entrypoint:
+      - sh
+      - -c
+      - |
+        set -e
+        mkdir -p /etc/postgresql-tls
+        install -m 600 -o postgres -g postgres /certs/postgres.key /etc/postgresql-tls/server.key
+        install -m 644 -o postgres -g postgres /certs/postgres.crt /etc/postgresql-tls/server.crt
+        install -m 644 -o postgres -g postgres /tls-config/pg_hba.conf /etc/postgresql-tls/pg_hba.conf
+        exec docker-entrypoint.sh postgres \
+          -c ssl=on \
+          -c ssl_cert_file=/etc/postgresql-tls/server.crt \
+          -c ssl_key_file=/etc/postgresql-tls/server.key \
+          -c ssl_min_protocol_version=TLSv1.2 \
+          -c hba_file=/etc/postgresql-tls/pg_hba.conf
+    healthcheck:
+      # Por TCP: durante la carga inicial del esquema el servidor temporal solo abre el socket
+      # local, así la API no arranca hasta que el esquema está completo.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 24
+    restart: unless-stopped
+    logging: *logging
+
+  api:
+    image: operaciones-api:prod
+    build:
+      context: ..
+      dockerfile: backend/Dockerfile.prod
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PORT: 3001
+      TLS_CERT_FILE: /app/certs/servidor.crt
+      TLS_KEY_FILE: /app/certs/servidor.key
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER:-operaciones}
+      PGPASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env.prod}
+      PGDATABASE: ${POSTGRES_DB:-bdsedam}
+      PGSSLROOTCERT: /app/certs/ca.crt
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env.prod}
+      CESIUM_TOKEN: ${CESIUM_TOKEN:?Define CESIUM_TOKEN en .env.prod}
+      WEBRTC_ICE_SERVERS: ${WEBRTC_ICE_SERVERS:-stun:stun.l.google.com:19302}
+      SEDAM_BRIDGE_PORT: 5910
+      # Sin captura de tramas para depurar: en producción no se acumula ese archivo.
+      SEDAM_CAPTURE_MAX_MB: 0
+      SEDAM_BRIDGE_ID: ${SEDAM_BRIDGE_ID:-}
+      SEDAM_BRIDGE_ALIAS: ${SEDAM_BRIDGE_ALIAS:-OPERACIONES}
+      SEDAM_BRIDGE_SESSION: ${SEDAM_BRIDGE_SESSION:-}
+      SEDAM_EXTERNAL_TIMEOUT_S: ${SEDAM_EXTERNAL_TIMEOUT_S:-0}
+      VIRGULA_AMQP_URL: ${VIRGULA_AMQP_URL:-}
+      VIRGULA_AMQP_EXCHANGE: ${VIRGULA_AMQP_EXCHANGE:-}
+      VIRGULA_AMQP_ROUTING_KEY: ${VIRGULA_AMQP_ROUTING_KEY:-#}
+      VIRGULA_AMQP_QUEUE: ${VIRGULA_AMQP_QUEUE:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "${API_PORT:-3001}:3001"
+      - "${BRIDGE_PORT:-5910}:5910"
+    volumes:
+      - api_storage:/app/api/storage
+      # Solo lo necesario; la llave de la CA (certs/ca.key) nunca entra a un contenedor.
+      - ../certs/servidor.crt:/app/certs/servidor.crt:ro
+      - ../certs/servidor.key:/app/certs/servidor.key:ro
+      - ../certs/ca.crt:/app/certs/ca.crt:ro
+    healthcheck:
+      test: ["CMD-SHELL", "NODE_EXTRA_CA_CERTS=/app/certs/ca.crt node -e \"fetch('https://localhost:3001/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    restart: unless-stopped
+    logging: *logging
+
+volumes:
+  postgres_data:
+  api_storage:

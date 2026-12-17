@@ -30,3 +30,7 @@ dependencyResolutionManagement {
 rootProject.name = "Operaciones_Android"
 include(":app")
 include(":wear")
+
+// Los módulos conservan su nombre; solo cambia la carpeta donde viven.
+project(":app").projectDir = file("app-movil")
+project(":wear").projectDir = file("smartwatch")

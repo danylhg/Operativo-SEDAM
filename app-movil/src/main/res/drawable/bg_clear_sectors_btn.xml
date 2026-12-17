@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Acción secundaria: igual que bg_logout_cancel; el texto rojo indica que borra. -->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android" android:color="#33F87171">
+    <item><shape android:shape="rectangle">
+        <solid android:color="#0B1A2A" />
+        <stroke android:width="1dp" android:color="#1E3A5F" />
+        <corners android:radius="9dp" />
+    </shape></item>
+</ripple>

@@ -1,0 +1,4 @@
+.env
+.venv/
+grabaciones/
+__pycache__/

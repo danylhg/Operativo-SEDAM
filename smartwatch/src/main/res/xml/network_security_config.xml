@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Toda la comunicación va cifrada: se prohíbe HTTP/WS en texto plano.
+     Se confía en la CA propia del sistema (la genera api/scripts/generar-certificados.js)
+     y en las del sistema para mapas y servicios de internet. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="false">
+        <trust-anchors>
+            <certificates src="@raw/operaciones_ca" />
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>
